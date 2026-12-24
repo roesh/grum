@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { INITIAL_MEMOS } from '../data/initialMemos.js';
 import {
   extractTags,
@@ -9,34 +9,45 @@ import {
   generateObsidianDailyNotesMarkdown,
   generateSidecarMetadata
 } from '../utils/markdownParser.js';
-import {
-  writeMemosToDirectory,
-  readMemosFromDirectory,
-  saveDirectoryHandleToIDB,
-  loadDirectoryHandleFromIDB
-} from '../services/fileSyncService.js';
+import { useFolderSync } from './useFolderSync.js';
+import { useLocalStore } from './useLocalStore.js';
 
 export function useMemos(showToast) {
   const [memos, setMemos] = useState(INITIAL_MEMOS);
   const [selectedTag, setSelectedTag] = useState(null);
   const [selectedDate, setSelectedDate] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
-
-  // 本地同步文件夹状态
-  const [dirHandle, setDirHandle] = useState(null);
-  const [savedHandlePending, setSavedHandlePending] = useState(null);
-  const [connectedFolderName, setConnectedFolderName] = useState('');
-  const [lastSyncTime, setLastSyncTime] = useState(null);
+  const [pendingOnly, setPendingOnly] = useState(false);
   const [virtualFilesPreview, setVirtualFilesPreview] = useState([]);
 
-  // 启动时检查 IndexedDB 中是否存有上次授权过的本地文件夹句柄
-  useEffect(() => {
-    loadDirectoryHandleFromIDB().then((handle) => {
-      if (handle) {
-        setSavedHandlePending(handle);
-      }
-    });
-  }, []);
+  // 所有修改都基于 ref 中的最新列表，避免小窗等长期存活的回调用旧列表覆盖新闪念
+  const memosRef = useRef(memos);
+  const applyMemos = (next) => {
+    memosRef.current = next;
+    setMemos(next);
+  };
+  const requestSyncRef = useRef(null);
+  const { save, whenLoaded } = useLocalStore({
+    memosRef,
+    applyMemos,
+    onExternalChange: () => requestSyncRef.current?.(),
+    showToast
+  });
+  const commit = (updater) => {
+    applyMemos(updater(memosRef.current));
+    save();
+  };
+
+  const {
+    dirHandle,
+    savedHandlePending,
+    connectedFolderName,
+    lastSyncTime,
+    requestSync,
+    connectLocalFolder,
+    reconnectSavedFolder
+  } = useFolderSync({ memosRef, commit, whenLoaded, showToast });
+  requestSyncRef.current = requestSync;
 
   // 多级标签树与唯一标签集合
   const tagTree = useMemo(() => buildTagTree(memos), [memos]);
@@ -72,6 +83,7 @@ export function useMemos(showToast) {
   const filteredMemos = useMemo(() => {
     return memos
       .filter((m) => {
+        if (pendingOnly && !m.pending) return false;
         if (selectedTag) {
           const tags = extractTags(m.content);
           const matchTag = tags.some((t) => t === selectedTag || t.startsWith(selectedTag + '/'));
@@ -91,7 +103,8 @@ export function useMemos(showToast) {
         if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
         return new Date(b.createdAt) - new Date(a.createdAt);
       });
-  }, [memos, selectedTag, selectedDate, searchQuery]);
+  }, [memos, selectedTag, selectedDate, searchQuery, pendingOnly]);
+  const pendingCount = useMemo(() => memos.filter((m) => m.pending).length, [memos]);
 
   // 更新本地文件夹生成的表里分离文件结构预览
   useEffect(() => {
@@ -114,6 +127,12 @@ export function useMemos(showToast) {
         desc: `后台元数据表 (独立记录每张卡片的 reviewCount 复习次数、星标与复习时间)`,
         size: `${(JSON.stringify(metaObj).length / 1024).toFixed(1)} KB`,
         type: 'json'
+      },
+      {
+        name: 'AI-Inbox/',
+        desc: 'AI 收件箱 (待整理闪念逐条成文件，AI 整理后自动收回)',
+        size: `${pendingCount} 条`,
+        type: 'md'
       }
     ];
 
@@ -130,81 +149,11 @@ export function useMemos(showToast) {
       });
 
     setVirtualFilesPreview(files);
-  }, [memos]);
+  }, [memos, pendingCount]);
 
-  // 同步写入本地文件夹
-  const syncToLocalDirectory = async (updatedMemos, customHandle = dirHandle) => {
-    if (!customHandle) return false;
-    try {
-      await writeMemosToDirectory(customHandle, updatedMemos);
-      setLastSyncTime(new Date().toLocaleTimeString());
-      return true;
-    } catch (err) {
-      showToast?.('写入本地文件夹失败，请检查文件授权权限', 'error');
-      return false;
-    }
-  };
-
-  // 选择并挂载本地同步文件夹 (OneDrive / iCloud / Obsidian Vault)
-  const connectLocalFolder = async () => {
-    if (typeof window.showDirectoryPicker !== 'function') {
-      setConnectedFolderName('Obsidian_Vault/BigMouth_Sync');
-      setLastSyncTime(new Date().toLocaleTimeString());
-      showToast?.('当前浏览器环境不支持 showDirectoryPicker，已启用虚拟磁盘镜像');
-      return;
-    }
-
-    try {
-      const handle = await window.showDirectoryPicker({ mode: 'readwrite' });
-      setDirHandle(handle);
-      setSavedHandlePending(null);
-      setConnectedFolderName(handle.name);
-      await saveDirectoryHandleToIDB(handle);
-
-      try {
-        const existingMemos = await readMemosFromDirectory(handle);
-        if (existingMemos) {
-          setMemos(existingMemos);
-          setLastSyncTime(new Date().toLocaleTimeString());
-          showToast?.(`已从本地文件夹「${handle.name}」读取 ${existingMemos.length} 条闪念`);
-          return;
-        }
-      } catch (readErr) {
-        // 文件夹为空或首次挂载，将当前闪念初始化写入
-      }
-
-      await syncToLocalDirectory(memos, handle);
-      showToast?.(`已挂载本地文件夹「${handle.name}」并生成 Markdown 与后台元数据文件`);
-    } catch (err) {
-      if (err?.name !== 'AbortError') {
-        setConnectedFolderName('OneDrive/Obsidian_Vault/Memos');
-        setLastSyncTime(new Date().toLocaleTimeString());
-        showToast?.('已为您挂载本地目录镜像');
-      }
-    }
-  };
-
-  // 一键恢复上次保存的文件夹句柄授权
-  const reconnectSavedFolder = async () => {
-    if (!savedHandlePending) return;
-    try {
-      const perm = await savedHandlePending.requestPermission({ mode: 'readwrite' });
-      if (perm === 'granted') {
-        setDirHandle(savedHandlePending);
-        setConnectedFolderName(savedHandlePending.name);
-        setSavedHandlePending(null);
-        const existing = await readMemosFromDirectory(savedHandlePending);
-        if (existing) {
-          setMemos(existing);
-        } else {
-          await syncToLocalDirectory(memos, savedHandlePending);
-        }
-        setLastSyncTime(new Date().toLocaleTimeString());
-        showToast?.(`已恢复连接本地文件夹「${savedHandlePending.name}」`);
-      }
-    } catch (e) {
-      connectLocalFolder();
-    }
+  const updateMemo = (id, patch) => {
+    commit((list) => list.map((m) => (m.id === id ? { ...m, ...patch(m) } : m)));
+    return requestSync();
   };
 
   // 新增一条闪念
@@ -217,83 +166,54 @@ export function useMemos(showToast) {
     if (!fullContent.trim() && attachments.length === 0) return;
 
     const newMemo = {
-      id: 'memo-' + Date.now(),
+      id: `memo-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       content: fullContent,
       createdAt: new Date().toISOString(),
       pinned: false,
       reviewCount: 0,
       lastReviewedAt: null,
       starred: false,
+      pending: false,
       sourceUrl: sourceUrl.trim(),
       attachments: attachments
     };
 
-    const nextMemos = [newMemo, ...memos];
-    setMemos(nextMemos);
-
-    if (dirHandle) {
-      await syncToLocalDirectory(nextMemos);
-      showToast?.('已记录并写入本地 Markdown 与元数据表');
-    } else if (connectedFolderName) {
-      setLastSyncTime(new Date().toLocaleTimeString());
-      showToast?.('已记录并同步更新本地文件镜像');
-    } else {
-      showToast?.('闪念已记录');
-    }
+    commit((list) => [newMemo, ...list]);
+    const synced = await requestSync();
+    if (synced) showToast?.('已记录并写入本地 Markdown 与元数据表');
+    else if (!dirHandle) showToast?.('闪念已记录');
   };
 
   const deleteMemo = async (id) => {
-    const next = memos.filter((m) => m.id !== id);
-    setMemos(next);
-    if (dirHandle) await syncToLocalDirectory(next);
+    commit((list) => list.filter((m) => m.id !== id));
+    await requestSync();
     showToast?.('闪念已删除');
   };
 
-  const togglePinMemo = async (id) => {
-    const next = memos.map((m) => (m.id === id ? { ...m, pinned: !m.pinned } : m));
-    setMemos(next);
-    if (dirHandle) await syncToLocalDirectory(next);
-  };
-
-  const toggleStarMemo = async (id) => {
-    const next = memos.map((m) => (m.id === id ? { ...m, starred: !m.starred } : m));
-    setMemos(next);
-    if (dirHandle) await syncToLocalDirectory(next);
-  };
+  const togglePinMemo = (id) => updateMemo(id, (m) => ({ pinned: !m.pinned }));
+  const toggleStarMemo = (id) => updateMemo(id, (m) => ({ starred: !m.starred }));
+  const togglePendingMemo = (id) => updateMemo(id, (m) => ({ pending: !m.pending }));
 
   const saveEditMemo = async (id, editingBody, editingTags) => {
-    const inlineTags = extractTags(editingBody);
-    const cleanBody = stripTagsFromBody(editingBody);
-    const mergedTags = Array.from(new Set([...editingTags, ...inlineTags]));
-    const fullContent = combineBodyAndTags(cleanBody, mergedTags);
-
-    if (!fullContent.trim()) return false;
-    const next = memos.map((m) => (m.id === id ? { ...m, content: fullContent } : m));
-    setMemos(next);
-    if (dirHandle) await syncToLocalDirectory(next);
+    const mergedTags = Array.from(new Set([...editingTags, ...extractTags(editingBody)]));
+    const content = combineBodyAndTags(stripTagsFromBody(editingBody), mergedTags);
+    if (!content.trim()) return false;
+    await updateMemo(id, () => ({ content }));
     showToast?.('修改已保存');
     return true;
   };
 
   // 复习计数静默保存在后台元数据中，不在卡片表面展示
-  const markReviewed = async (id, action = 'familiar') => {
-    const next = memos.map((m) => {
-      if (m.id !== id) return m;
-      return {
-        ...m,
-        reviewCount: (m.reviewCount || 0) + 1,
-        lastReviewedAt: new Date().toISOString(),
-        starred: action === 'star' ? true : m.starred
-      };
-    });
-    setMemos(next);
-    if (dirHandle) await syncToLocalDirectory(next);
-  };
+  const markReviewed = (id, action = 'familiar') =>
+    updateMemo(id, (m) => ({
+      reviewCount: (m.reviewCount || 0) + 1,
+      lastReviewedAt: new Date().toISOString(),
+      starred: action === 'star' ? true : m.starred
+    }));
 
   const importMemosList = async (newMemos, replace = false) => {
-    const next = replace ? newMemos : [...newMemos, ...memos];
-    setMemos(next);
-    if (dirHandle) await syncToLocalDirectory(next);
+    commit((list) => (replace ? newMemos : [...newMemos, ...list]));
+    await requestSync();
   };
 
   return {
@@ -308,6 +228,9 @@ export function useMemos(showToast) {
     setSelectedDate,
     searchQuery,
     setSearchQuery,
+    pendingOnly,
+    setPendingOnly,
+    pendingCount,
     dirHandle,
     savedHandlePending,
     connectedFolderName,
@@ -319,6 +242,7 @@ export function useMemos(showToast) {
     deleteMemo,
     togglePinMemo,
     toggleStarMemo,
+    togglePendingMemo,
     saveEditMemo,
     markReviewed,
     importMemosList

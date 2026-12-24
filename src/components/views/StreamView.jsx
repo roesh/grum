@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { Star, Pin, Edit3, Trash2, ExternalLink } from 'lucide-react';
 import BearLiveEditor from '../BearLiveEditor.jsx';
 import FormattedMarkdown from '../FormattedMarkdown.jsx';
+import BigMouthMascot from '../BigMouthMascot.jsx';
+import PendingToggle from '../PendingToggle.jsx';
 import { extractTags, stripTagsFromBody, formatTime } from '../../utils/markdownParser.js';
 
 export default function StreamView({
@@ -13,10 +15,13 @@ export default function StreamView({
   setSelectedDate,
   searchQuery,
   setSearchQuery,
+  pendingOnly,
+  setPendingOnly,
   onAddMemo,
   onDeleteMemo,
   onTogglePin,
   onToggleStar,
+  onTogglePending,
   onSaveEdit,
   onSimulateDrag
 }) {
@@ -56,8 +61,8 @@ export default function StreamView({
       {/* 拖拽投喂演示区 */}
       <div className="bg-emerald-50/60 border border-emerald-200/70 rounded-2xl p-3 sm:p-3.5">
         <div className="text-xs font-medium text-emerald-900 mb-2 flex items-center gap-1.5">
-          <span>🦖</span>
-          <span>拖拽体验：拖入文字后，识别出的标签会自动归入悬浮窗底部标签栏</span>
+          <BigMouthMascot state="idle" size={20} />
+          <span>拖拽体验：点右下角按钮弹出桌面小窗，再把文字拖进去</span>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           <div
@@ -81,7 +86,7 @@ export default function StreamView({
               onClick={() =>
                 onSimulateDrag(
                   '**Ephemeral** (adj. 短暂的；朝生暮死的)\n- Fashion is by nature ==ephemeral==.',
-                  'https://dictionary.cambridge.org/dictionary/english/ephemeral'
+                  '<a href="https://dictionary.cambridge.org/dictionary/english/ephemeral">来源</a>'
                 )
               }
               className="shrink-0 px-2 py-1 rounded bg-emerald-100 text-emerald-800 hover:bg-emerald-200 font-medium text-[11px]"
@@ -144,10 +149,15 @@ export default function StreamView({
       </div>
 
       {/* 激活的筛选条件提示 */}
-      {(selectedTag || selectedDate || searchQuery) && (
+      {(selectedTag || selectedDate || searchQuery || pendingOnly) && (
         <div className="flex items-center justify-between bg-slate-100 px-3.5 py-2 rounded-xl text-xs text-slate-600">
           <div className="flex items-center gap-2 flex-wrap">
             <span>筛选中：</span>
+            {pendingOnly && (
+              <span className="bg-sky-600 text-white px-2.5 py-0.5 rounded-full font-medium">
+                待整理
+              </span>
+            )}
             {selectedTag && (
               <span className="bg-emerald-600 text-white px-2.5 py-0.5 rounded-full font-medium">
                 #{selectedTag}
@@ -170,6 +180,7 @@ export default function StreamView({
               setSelectedTag(null);
               setSelectedDate(null);
               setSearchQuery('');
+              setPendingOnly(false);
             }}
             className="text-emerald-700 font-semibold hover:underline"
           >
@@ -182,10 +193,14 @@ export default function StreamView({
       <div className="space-y-3">
         {filteredMemos.length === 0 ? (
           <div className="bg-white rounded-2xl border border-slate-200/70 p-10 text-center">
-            <div className="text-3xl mb-2">🦖</div>
-            <div className="text-sm font-semibold text-slate-700">暂无匹配的闪念</div>
+            <BigMouthMascot state="idle" size={44} />
+            <div className="text-sm font-semibold text-slate-700 mt-2">
+              {pendingOnly ? '没有待整理的闪念' : '暂无匹配的闪念'}
+            </div>
             <p className="text-xs text-slate-400 mt-1">
-              在上方输入框随手记一条，或把网页文字拖进右下角的大嘴怪吧
+              {pendingOnly
+                ? '点卡片右上角的圆圈，可以把随手记的内容标为待整理'
+                : '在上方输入框随手记一条，或点右下角按钮弹出桌面小窗'}
             </p>
           </div>
         ) : (
@@ -210,6 +225,7 @@ export default function StreamView({
                   </div>
 
                   <div className="flex items-center gap-1 opacity-85 sm:opacity-75 group-hover:opacity-100 transition-opacity">
+                    <PendingToggle pending={memo.pending} onToggle={() => onTogglePending(memo.id)} />
                     <button
                       onClick={() => onToggleStar(memo.id)}
                       title="星标"

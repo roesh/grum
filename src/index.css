@@ -14,3 +14,21 @@
 .animate-fade-in {
   animation: fadeIn 0.18s ease-out forwards;
 }
+
+/* 实时 Markdown 编辑区（单层 contentEditable） */
+.md-live-editor {
+  user-select: text;
+  -webkit-user-select: text;
+  white-space: pre-wrap;
+  caret-color: var(--color-emerald-600);
+  outline: none;
+}
+
+.md-live-editor [data-md-line] {
+  min-height: 1.625em;
+}
+
+.md-live-editor::selection,
+.md-live-editor *::selection {
+  background: rgba(16, 185, 129, 0.22);
+}

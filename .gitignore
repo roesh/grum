@@ -22,6 +22,7 @@ logs/
 /bigmouth-memos.json
 /bigmouth-backup-*.json
 /DailyNotes/
+/AI-Inbox/
 /.bigmouth-meta.json
 
 # macOS

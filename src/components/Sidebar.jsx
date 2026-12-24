@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   Hash,
+  CircleDot,
   FolderSync,
   Layers,
   Sparkles,
@@ -21,6 +22,9 @@ export default function Sidebar({
   setSelectedTag,
   selectedDate,
   setSelectedDate,
+  pendingOnly,
+  setPendingOnly,
+  pendingCount,
   connectedFolderName,
   sidebarCollapsed,
   setSidebarCollapsed,
@@ -148,10 +152,11 @@ export default function Sidebar({
             setActiveTab('stream');
             setSelectedTag(null);
             setSelectedDate(null);
+            setPendingOnly(false);
             if (isMobile) setMobileDrawerOpen(false);
           }}
           className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-sm font-medium transition-colors ${
-            activeTab === 'stream' && !selectedTag
+            activeTab === 'stream' && !selectedTag && !pendingOnly
               ? 'bg-emerald-600 text-white shadow-sm'
               : 'text-slate-600 hover:bg-slate-100'
           }`}
@@ -161,6 +166,25 @@ export default function Sidebar({
             全部闪念
           </span>
           <span className="text-xs opacity-80">{memosCount}</span>
+        </button>
+
+        <button
+          onClick={() => {
+            setPendingOnly(true);
+            setActiveTab('stream');
+            if (isMobile) setMobileDrawerOpen(false);
+          }}
+          className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-sm font-medium transition-colors ${
+            activeTab === 'stream' && pendingOnly
+              ? 'bg-sky-600 text-white shadow-sm'
+              : 'text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          <span className="flex items-center gap-2.5">
+            <CircleDot className="w-4 h-4" />
+            待整理
+          </span>
+          <span className="text-xs opacity-80">{pendingCount}</span>
         </button>
 
         <button
