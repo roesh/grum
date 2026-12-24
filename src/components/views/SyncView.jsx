@@ -12,11 +12,14 @@ import {
 import {
   getSimpleDateKey,
   generateObsidianDailyNotesMarkdown,
-  generateSidecarMetadata
+  generateSidecarMetadata,
+  parseObsidianMarkdown
 } from '../../utils/markdownParser.js';
+import AiInboxPanel from '../AiInboxPanel.jsx';
 
 export default function SyncView({
   memos,
+  pendingCount,
   connectedFolderName,
   savedHandlePending,
   lastSyncTime,
@@ -76,24 +79,16 @@ export default function SyncView({
           showToast?.('JSON 文件格式解析失败', 'error');
         }
       } else if (file.name.endsWith('.md')) {
-        const lines = text.split('\n');
-        const imported = [];
-        lines.forEach((line, idx) => {
-          const match = line.match(/^-\s+(\d{1,2}:\d{2})\s+(.+)$/);
-          if (match) {
-            imported.push({
-              id: `imported-${Date.now()}-${idx}`,
-              content: match[2].trim(),
-              createdAt: new Date().toISOString(),
-              pinned: false,
-              reviewCount: 0,
-              lastReviewedAt: null,
-              starred: false,
-              sourceUrl: '',
-              attachments: []
-            });
-          }
-        });
+        const imported = parseObsidianMarkdown(text).map((item, idx) => ({
+          ...item,
+          id: `imported-${Date.now()}-${idx}`,
+          pinned: false,
+          reviewCount: 0,
+          lastReviewedAt: null,
+          starred: false,
+          pending: false,
+          attachments: []
+        }));
         if (imported.length > 0) {
           await onImportMemos(imported, false);
           showToast?.(`成功从 Obsidian Markdown 解析并导入 ${imported.length} 条闪念`);
@@ -221,6 +216,12 @@ export default function SyncView({
           </pre>
         </div>
       </div>
+
+      <AiInboxPanel
+        pendingCount={pendingCount}
+        isConnected={Boolean(connectedFolderName)}
+        showToast={showToast}
+      />
 
       <div className="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-6 shadow-sm">
         <h3 className="text-sm font-bold text-slate-900 mb-1">数据导出与导入</h3>

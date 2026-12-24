@@ -1,106 +1,21 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Hash, Image as ImageIcon, CornerDownLeft, Check, X } from 'lucide-react';
+import { extractCompletedTags } from '../utils/markdownParser.js';
 import {
-  Hash,
-  Image as ImageIcon,
-  List,
-  ListOrdered,
-  Bold,
-  Italic,
-  Highlighter,
-  Strikethrough,
-  Code,
-  Quote,
-  CornerDownLeft,
-  Check,
-  X
-} from 'lucide-react';
+  applyBackspace,
+  applyEnter,
+  cycleHeading,
+  replaceRange,
+  toggleBlock,
+  toggleWrap
+} from '../utils/markdownEditing.js';
+import { readEditableState, renderMarkdownToDOM, restoreSelection } from './editor/editableDom.js';
+import FormatToolbar from './editor/FormatToolbar.jsx';
 
-// Bear 熊掌记风格：实时编辑器内的单行语法高亮与符号淡化渲染
-function renderBearLiveTokens(text) {
-  if (!text) return null;
-  const lines = text.split('\n');
+const HISTORY_LIMIT = 50;
+const normalizeText = (text) => (text || '').replace(/\r\n?/g, '\n');
 
-  const renderInlineTokens = (lineStr) => {
-    const tokenRegex =
-      /(\*{2}[^*\n]+\*{2}|==[^=\n]+==|~~[^~\n]+~~|`[^`\n]+`|\*[^*\s\n][^*\n]*\*|(?<=^|\s)#[^\s#.,!?;:"'()[\]{}]*)/g;
-    const parts = lineStr.split(tokenRegex);
-
-    return parts.map((part, i) => {
-      if (!part) return null;
-
-      if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
-        return <span key={i}><span className="text-slate-300 font-normal">**</span><strong className="font-bold text-slate-900">{part.slice(2, -2)}</strong><span className="text-slate-300 font-normal">**</span></span>;
-      }
-      if (part.startsWith('==') && part.endsWith('==') && part.length > 4) {
-        return <span key={i}><span className="text-slate-300">==</span><mark className="bg-amber-200/80 text-slate-900 rounded-sm">{part.slice(2, -2)}</mark><span className="text-slate-300">==</span></span>;
-      }
-      if (part.startsWith('~~') && part.endsWith('~~') && part.length > 4) {
-        return <span key={i}><span className="text-slate-300">~~</span><del className="text-slate-400 line-through">{part.slice(2, -2)}</del><span className="text-slate-300">~~</span></span>;
-      }
-      if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
-        return <span key={i} className="bg-slate-100 rounded-sm"><span className="text-slate-300">`</span><span className="text-emerald-700">{part.slice(1, -1)}</span><span className="text-slate-300">`</span></span>;
-      }
-      if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
-        return <span key={i}><span className="text-slate-300">*</span><em className="italic text-slate-800">{part.slice(1, -1)}</em><span className="text-slate-300">*</span></span>;
-      }
-      if (part.startsWith('#')) {
-        return <span key={i} className="text-emerald-600 font-medium bg-emerald-50/90 rounded-sm"><span className="text-emerald-400">#</span>{part.slice(1)}</span>;
-      }
-
-      return <span key={i}>{part}</span>;
-    });
-  };
-
-  return lines.map((line, lineIdx) => {
-    let lineNode = null;
-
-    const ulMatch = line.match(/^(\s*[-*]\s+)(.*)$/);
-    const olMatch = line.match(/^(\s*\d+\.\s+)(.*)$/);
-    const quoteMatch = line.match(/^(\s*>\s*)(.*)$/);
-    const headingMatch = line.match(/^(\s*#{1,3}\s+)(.*)$/);
-
-    if (ulMatch) {
-      lineNode = (
-        <>
-          <span className="text-emerald-500 font-bold">{ulMatch[1]}</span>
-          {renderInlineTokens(ulMatch[2])}
-        </>
-      );
-    } else if (olMatch) {
-      lineNode = (
-        <>
-          <span className="text-emerald-600 font-semibold">{olMatch[1]}</span>
-          {renderInlineTokens(olMatch[2])}
-        </>
-      );
-    } else if (quoteMatch) {
-      lineNode = (
-        <span className="text-slate-600 italic bg-emerald-50/40 rounded px-0.5">
-          <span className="text-emerald-500 font-bold not-italic">{quoteMatch[1]}</span>
-          {renderInlineTokens(quoteMatch[2])}
-        </span>
-      );
-    } else if (headingMatch) {
-      lineNode = (
-        <span className="font-bold text-slate-900">
-          <span className="text-slate-300 font-normal">{headingMatch[1]}</span>
-          {renderInlineTokens(headingMatch[2])}
-        </span>
-      );
-    } else {
-      lineNode = renderInlineTokens(line);
-    }
-
-    return (
-      <React.Fragment key={lineIdx}>
-        {lineNode}
-        {lineIdx < lines.length - 1 ? '\n' : ''}
-      </React.Fragment>
-    );
-  });
-}
-
-// Bear 熊掌记风格实时 Markdown 编辑器 + 标签确认后自动移至底部托盘 + 划词悬浮工具栏
+// Bear 熊掌记风格实时 Markdown 编辑器（单层 contentEditable）+ 标签确认后自动移至底部托盘 + 划词工具栏
 export default function BearLiveEditor({
   bodyValue,
   onBodyChange,
@@ -118,55 +33,177 @@ export default function BearLiveEditor({
   autoFocus = false
 }) {
   const containerRef = useRef(null);
-  const textareaRef = useRef(null);
-  const backdropRef = useRef(null);
+  const editableRef = useRef(null);
+  const toolbarRef = useRef(null);
+  const aaBtnRef = useRef(null);
   const imageInputRef = useRef(null);
-  const isComposingRef = useRef(false);
+  const composingRef = useRef(false);
+  const renderedRef = useRef(null);
+  const selectionRef = useRef({ start: bodyValue.length, end: bodyValue.length });
+  const historyRef = useRef({ list: [{ value: bodyValue, start: 0, end: 0 }], index: 0 });
 
   const [showTagMenu, setShowTagMenu] = useState(false);
   const [showFormatMenu, setShowFormatMenu] = useState(false);
-  const [selectionBubble, setSelectionBubble] = useState(null);
+  const [selectionKey, setSelectionKey] = useState(''); // 有选中文字时为 "起点-终点"
+  const [isComposing, setIsComposing] = useState(false);
+  const [isTouch, setIsTouch] = useState(
+    () => Boolean(window.matchMedia?.('(pointer: coarse)').matches)
+  );
   const [customTagInput, setCustomTagInput] = useState('');
   const [editingTagIdx, setEditingTagIdx] = useState(null);
   const [editingTagVal, setEditingTagVal] = useState('');
 
-  const historyRef = useRef([bodyValue]);
-  const historyIdxRef = useRef(0);
-  const isUndoingRef = useRef(false);
+  const closeToolbar = () => {
+    setShowFormatMenu(false);
+    setSelectionKey('');
+  };
 
-  const pushHistory = (val) => {
-    if (isUndoingRef.current) return;
-    const hist = historyRef.current.slice(0, historyIdxRef.current + 1);
-    if (hist[hist.length - 1] === val) return;
-    hist.push(val);
-    if (hist.length > 40) hist.shift();
-    historyRef.current = hist;
-    historyIdxRef.current = hist.length - 1;
-  };
-  const handleUndo = () => {
-    if (historyIdxRef.current > 0) {
-      isUndoingRef.current = true;
-      historyIdxRef.current--;
-      onBodyChange(historyRef.current[historyIdxRef.current]);
-      setTimeout(() => { isUndoingRef.current = false; }, 0);
+  const paint = (value, start, end, focus) => {
+    const el = editableRef.current;
+    if (!el) return;
+    renderMarkdownToDOM(el, value);
+    renderedRef.current = value;
+    selectionRef.current = { start, end };
+    if (focus) {
+      el.focus({ preventScroll: true });
+      restoreSelection(el, start, end);
+      const node = el.ownerDocument.defaultView.getSelection()?.focusNode;
+      const target = node?.nodeType === Node.TEXT_NODE ? node.parentElement : node;
+      if (target && target !== el) target.scrollIntoView?.({ block: 'nearest' });
     }
   };
-  const handleRedo = () => {
-    if (historyIdxRef.current < historyRef.current.length - 1) {
-      isUndoingRef.current = true;
-      historyIdxRef.current++;
-      onBodyChange(historyRef.current[historyIdxRef.current]);
-      setTimeout(() => { isUndoingRef.current = false; }, 0);
-    }
-  };
+
+  // 外部改动（提交后清空、拖入文字、切换卡片）同步进编辑区，并重置撤销历史
+  useLayoutEffect(() => {
+    const el = editableRef.current;
+    const value = normalizeText(bodyValue);
+    if (!el || composingRef.current || value === renderedRef.current) return;
+    const focused = el.ownerDocument.activeElement === el;
+    historyRef.current = { list: [{ value, start: value.length, end: value.length }], index: 0 };
+    paint(value, value.length, value.length, focused);
+    closeToolbar();
+  }, [bodyValue]);
 
   useEffect(() => {
-    if (autoFocus && textareaRef.current) {
-      textareaRef.current.focus();
-      const len = textareaRef.current.value.length;
-      textareaRef.current.setSelectionRange(len, len);
-    }
+    const len = renderedRef.current?.length || 0;
+    if (autoFocus) paint(renderedRef.current || '', len, len, true);
   }, [autoFocus]);
+
+  // 所有编辑操作的唯一出口：抽离已确认标签、重绘、记录历史、通知父组件
+  const applyEdit = (edit, { record = true, focus = true, detectTags = true } = {}) => {
+    let { value, start, end } = edit;
+    const done = detectTags && start === end ? extractCompletedTags(value, start) : null;
+    if (done) {
+      value = done.body;
+      start = done.cursor;
+      end = done.cursor;
+      const fresh = done.tags.filter((t) => !tags.includes(t));
+      if (fresh.length > 0) onTagsChange?.([...tags, ...fresh]);
+    }
+    paint(value, start, end, focus);
+    if (record) {
+      const list = historyRef.current.list.slice(0, historyRef.current.index + 1);
+      if (list[list.length - 1].value !== value) list.push({ value, start, end });
+      if (list.length > HISTORY_LIMIT) list.shift();
+      historyRef.current = { list, index: list.length - 1 };
+    }
+    onBodyChange(value);
+  };
+
+  const stepHistory = (step) => {
+    const { list, index } = historyRef.current;
+    const entry = list[index + step];
+    if (!entry) return;
+    historyRef.current.index = index + step;
+    closeToolbar();
+    applyEdit(entry, { record: false, detectTags: false });
+  };
+
+  const syncFromDOM = () => {
+    const el = editableRef.current;
+    if (!el) return;
+    const { text, selection } = readEditableState(el);
+    const caret = selection || { start: text.length, end: text.length };
+    setSelectionKey('');
+    applyEdit({ value: text, ...caret }, { focus: el.ownerDocument.activeElement === el });
+  };
+
+  const getSelection = () => {
+    const live = editableRef.current && readEditableState(editableRef.current).selection;
+    if (live) selectionRef.current = live;
+    return selectionRef.current;
+  };
+
+  const handleWrap = (sym) => {
+    const { start, end } = getSelection();
+    closeToolbar();
+    applyEdit(toggleWrap(bodyValue, start, end, sym), { detectTags: false });
+  };
+
+  // 标题按钮可连续点击切换级别，因此不关闭工具栏
+  const handleBlock = (kind) => {
+    const { start, end } = getSelection();
+    if (kind !== 'heading') closeToolbar();
+    const edit = kind === 'heading' ? cycleHeading(bodyValue, start, end) : toggleBlock(bodyValue, start, end, kind);
+    applyEdit(edit, { detectTags: false });
+  };
+
+  const checkSelection = useCallback(() => {
+    const el = editableRef.current;
+    if (!el || composingRef.current || el.ownerDocument.activeElement !== el) return;
+    const { text, selection } = readEditableState(el);
+    if (!selection) return;
+    selectionRef.current = selection;
+    const hasText = text.slice(selection.start, selection.end).trim().length > 0;
+    setSelectionKey(hasText ? `${selection.start}-${selection.end}` : '');
+  }, []);
+
+  useEffect(() => {
+    const doc = editableRef.current.ownerDocument;
+    doc.addEventListener('selectionchange', checkSelection);
+    return () => doc.removeEventListener('selectionchange', checkSelection);
+  }, [checkSelection]);
+
+  const handleKeyDown = (e) => {
+    if (e.nativeEvent.isComposing || composingRef.current) return;
+    const key = e.key.toLowerCase();
+    if (e.ctrlKey || e.metaKey) {
+      const shortcuts = {
+        z: () => stepHistory(e.shiftKey ? 1 : -1),
+        y: () => stepHistory(1),
+        b: () => handleWrap('**'),
+        i: () => handleWrap('*'),
+        enter: () => onSubmit?.()
+      };
+      if (!shortcuts[key]) return;
+      e.preventDefault();
+      shortcuts[key]();
+      return;
+    }
+    if (key !== 'enter' && key !== 'backspace') return;
+    const { start, end } = getSelection();
+    if (key === 'backspace') {
+      const edit = applyBackspace(bodyValue, start, end);
+      if (!edit) return;
+      e.preventDefault();
+      applyEdit(edit);
+      return;
+    }
+    e.preventDefault();
+    // 行尾的 #标签 按回车只确认标签，不额外换行
+    const confirmed = start === end ? extractCompletedTags(`${bodyValue.slice(0, start)} `, start + 1) : null;
+    const endsWithTag = confirmed && /(^|\s)#[^\s#]+$/.test(bodyValue.slice(0, start));
+    if (endsWithTag) applyEdit(replaceRange(bodyValue, start, start, ' '));
+    else applyEdit(e.shiftKey ? replaceRange(bodyValue, start, end, '\n') : applyEnter(bodyValue, start, end));
+  };
+
+  const handlePaste = (e) => {
+    const text = normalizeText(e.clipboardData.getData('text/plain'));
+    e.preventDefault();
+    if (!text) return;
+    const { start, end } = getSelection();
+    applyEdit(replaceRange(bodyValue, start, end, text));
+  };
 
   const commitTagEdit = () => {
     if (editingTagIdx === null) return;
@@ -177,38 +214,28 @@ export default function BearLiveEditor({
     setEditingTagVal('');
   };
 
-  // 点击外部区域时自动关闭弹出菜单与划词气泡
+  // 点击外部区域或按 Esc 时自动关闭弹出菜单与划词工具栏
   useEffect(() => {
-    const handleOutsideMouseDown = (e) => {
-      if (containerRef.current && !containerRef.current.contains(e.target)) {
-        setShowTagMenu(false);
-        setShowFormatMenu(false);
-        setSelectionBubble(null);
-        if (editingTagIdx !== null) commitTagEdit();
-      }
+    const doc = containerRef.current.ownerDocument;
+    const closeAll = () => {
+      setShowTagMenu(false);
+      closeToolbar();
     };
-    document.addEventListener('mousedown', handleOutsideMouseDown);
-    return () => document.removeEventListener('mousedown', handleOutsideMouseDown);
+    const handleOutside = (e) => {
+      if (containerRef.current?.contains(e.target) || toolbarRef.current?.contains(e.target)) return;
+      closeAll();
+      if (editingTagIdx !== null) commitTagEdit();
+    };
+    const handleEsc = (e) => {
+      if (e.key === 'Escape') closeAll();
+    };
+    doc.addEventListener('pointerdown', handleOutside);
+    doc.addEventListener('keydown', handleEsc);
+    return () => {
+      doc.removeEventListener('pointerdown', handleOutside);
+      doc.removeEventListener('keydown', handleEsc);
+    };
   }, [editingTagIdx, editingTagVal, tags]);
-
-  const handleScroll = (e) => {
-    if (backdropRef.current) {
-      backdropRef.current.scrollTop = e.target.scrollTop;
-      backdropRef.current.scrollLeft = e.target.scrollLeft;
-    }
-  };
-
-  const checkTextSelection = () => {
-    const el = textareaRef.current;
-    if (!el) return;
-    const start = el.selectionStart ?? 0;
-    const end = el.selectionEnd ?? 0;
-    if (end > start && el.value.slice(start, end).trim().length > 0) {
-      setSelectionBubble({ active: true });
-    } else {
-      setSelectionBubble(null);
-    }
-  };
 
   const addTagToBottomTray = (rawTag) => {
     const clean = rawTag.replace(/^#+/, '').trim();
@@ -226,162 +253,6 @@ export default function BearLiveEditor({
   const removeTagFromBottomTray = (tagToRemove) => {
     onTagsChange?.(tags.filter((t) => t !== tagToRemove));
   };
-
-  // 当用户在正文中输入 `#标签 ` 并按下空格或换行确认时，自动抽离并移入底部标签栏
-  const handleTextareaChange = (e) => {
-    const rawVal = e.target.value;
-    if (isComposingRef.current) {
-      onBodyChange(rawVal);
-      setSelectionBubble(null);
-      return;
-    }
-    const cursorPos = e.target.selectionStart ?? rawVal.length;
-
-    const completedTagRegex = /(^|\s)#([^\s#.,!?;:"'()[\]{}]+)(?=\s)/g;
-    const extracted = [];
-    let match;
-    while ((match = completedTagRegex.exec(rawVal)) !== null) {
-      const fullMatchStart = match.index + match[1].length;
-      const fullMatchEnd = fullMatchStart + 1 + match[2].length;
-      if (cursorPos > fullMatchEnd) {
-        extracted.push({
-          tag: match[2],
-          start: fullMatchStart,
-          end: fullMatchEnd + 1
-        });
-      }
-    }
-
-    if (extracted.length > 0) {
-      let nextBody = rawVal;
-      let offsetDelta = 0;
-      const newTags = [...tags];
-
-      extracted.forEach((item) => {
-        if (!newTags.includes(item.tag)) {
-          newTags.push(item.tag);
-        }
-      });
-
-      for (let i = extracted.length - 1; i >= 0; i--) {
-        const item = extracted[i];
-        const removeEnd = Math.min(item.end, nextBody.length);
-        const charAfter = nextBody[item.end - 1];
-        const actualEnd = charAfter === '\n' ? item.end - 1 : removeEnd;
-        nextBody = nextBody.slice(0, item.start) + nextBody.slice(actualEnd);
-        if (cursorPos >= item.start) {
-          offsetDelta += actualEnd - item.start;
-        }
-      }
-
-      onTagsChange?.(newTags);
-      onBodyChange(nextBody);
-      pushHistory(nextBody);
-      setSelectionBubble(null);
-
-      setTimeout(() => {
-        if (textareaRef.current) {
-          const nextCursor = Math.max(0, cursorPos - offsetDelta);
-          textareaRef.current.setSelectionRange(nextCursor, nextCursor);
-        }
-      }, 0);
-      return;
-    }
-
-    onBodyChange(rawVal);
-    pushHistory(rawVal);
-    setSelectionBubble(null);
-  };
-
-  // 包裹行内语法（未选中文字时将光标精准停在符号正中间，零废话占位）
-  const applyWrap = (sym) => {
-    const el = textareaRef.current;
-    if (!el) {
-      const nextVal = `${bodyValue}${sym}${sym}`;
-      onBodyChange(nextVal);
-      pushHistory(nextVal);
-      return;
-    }
-    const start = el.selectionStart ?? bodyValue.length;
-    const end = el.selectionEnd ?? bodyValue.length;
-    const selected = bodyValue.slice(start, end);
-    const nextValue = bodyValue.slice(0, start) + sym + selected + sym + bodyValue.slice(end);
-    onBodyChange(nextValue);
-    pushHistory(nextValue);
-    setShowFormatMenu(false);
-    setSelectionBubble(null);
-
-    setTimeout(() => {
-      el.focus();
-      if (selected.length > 0) {
-        el.setSelectionRange(start + sym.length, start + sym.length + selected.length);
-      } else {
-        const midPos = start + sym.length;
-        el.setSelectionRange(midPos, midPos);
-      }
-    }, 15);
-  };
-
-  // 块级排版语法（引用、无序列表、有序列表）
-  // 选中文本时：前后换行隔离，仅作用于选中内容；无选区时：作用于当前段落整行
-  const applyBlock = (prefix) => {
-    const el = textareaRef.current;
-    if (!el) {
-      const nextVal = bodyValue ? `${bodyValue}\n${prefix}` : prefix;
-      onBodyChange(nextVal);
-      pushHistory(nextVal);
-      return;
-    }
-    const start = el.selectionStart ?? bodyValue.length;
-    const end = el.selectionEnd ?? bodyValue.length;
-    const selected = bodyValue.slice(start, end);
-
-    let nextValue = '';
-    let newStart = start;
-    let newEnd = end;
-
-    if (selected.length > 0) {
-      const needLeadingNewline = start > 0 && bodyValue[start - 1] !== '\n';
-      const needTrailingNewline = end < bodyValue.length && bodyValue[end] !== '\n';
-      const insertText = `${needLeadingNewline ? '\n' : ''}${prefix}${selected}${needTrailingNewline ? '\n' : ''}`;
-      nextValue = bodyValue.slice(0, start) + insertText + bodyValue.slice(end);
-      newStart = start + (needLeadingNewline ? 1 : 0) + prefix.length;
-      newEnd = newStart + selected.length;
-    } else {
-      const lineStart = bodyValue.lastIndexOf('\n', start - 1) + 1;
-      nextValue = bodyValue.slice(0, lineStart) + prefix + bodyValue.slice(lineStart);
-      newStart = start + prefix.length;
-      newEnd = newStart;
-    }
-
-    onBodyChange(nextValue);
-    pushHistory(nextValue);
-    setShowFormatMenu(false);
-    setSelectionBubble(null);
-
-    setTimeout(() => {
-      el.focus();
-      el.setSelectionRange(newStart, newEnd);
-    }, 15);
-  };
-
-  // 统一复用的白底排版工具气泡（划词选中文本 与 点击底栏 Aa 样式 100% 对齐）
-  const renderUnifiedFormatToolbar = (isFloating = false) => (
-    <div
-      onMouseDown={(e) => e.preventDefault()}
-      className={`${isFloating ? 'absolute -top-11 left-1/2 -translate-x-1/2 z-40' : 'absolute left-0 bottom-9 z-30'} flex items-center gap-0.5 bg-white rounded-xl shadow-lg border border-slate-200 p-1 animate-fade-in`}
-    >
-      <button type="button" onClick={() => applyWrap('**')} title="加粗 (**)" className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-700"><Bold className="w-3.5 h-3.5" /></button>
-      <button type="button" onClick={() => applyWrap('==')} title="高亮 (==)" className="p-1.5 rounded-lg hover:bg-amber-50 text-amber-600"><Highlighter className="w-3.5 h-3.5" /></button>
-      <button type="button" onClick={() => applyWrap('*')} title="斜体 (*)" className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-700"><Italic className="w-3.5 h-3.5" /></button>
-      <button type="button" onClick={() => applyWrap('~~')} title="删除线 (~~)" className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-700"><Strikethrough className="w-3.5 h-3.5" /></button>
-      <button type="button" onClick={() => applyWrap('`')} title="行内代码 (`)" className="p-1.5 rounded-lg hover:bg-slate-100 text-emerald-600"><Code className="w-3.5 h-3.5" /></button>
-      <div className="h-3.5 w-[1px] bg-slate-200 mx-0.5" />
-      <button type="button" onClick={() => applyBlock('> ')} title="引用 (> )" className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-700"><Quote className="w-3.5 h-3.5" /></button>
-      <button type="button" onClick={() => applyBlock('- ')} title="无序列表 (- )" className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-700"><List className="w-3.5 h-3.5" /></button>
-      <button type="button" onClick={() => applyBlock('1. ')} title="有序列表 (1. )" className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-700"><ListOrdered className="w-3.5 h-3.5" /></button>
-    </div>
-  );
 
   const handleFileChange = (e) => {
     const file = e.target.files?.[0];
@@ -405,138 +276,65 @@ export default function BearLiveEditor({
       ? allTags.slice(0, 8)
       : ['闪念', '语言学习/英语', '语言学习/日语', '摘抄', '读书笔记', '产品灵感'];
 
-  const minHeightPx = rows * 24 + 12;
+  const toolbarMode = showFormatMenu ? 'aa' : selectionKey ? 'selection' : null;
+  const toolbar = toolbarMode && (
+    <FormatToolbar
+      mode={toolbarMode}
+      inline={isTouch}
+      editableRef={editableRef}
+      aaBtnRef={aaBtnRef}
+      toolbarRef={toolbarRef}
+      positionKey={`${selectionKey}|${bodyValue.length}`}
+      onWrap={handleWrap}
+      onBlock={handleBlock}
+    />
+  );
 
   return (
-    <div ref={containerRef} className="relative space-y-2">
-      {/* 划词选中文本时自动浮现的快捷样式工具栏（统一白底气泡） */}
-      {selectionBubble?.active && renderUnifiedFormatToolbar(true)}
-
-      {/* Bear 熊掌记风格双层同步编辑器 */}
+    <div
+      ref={containerRef}
+      onPointerDownCapture={(e) => setIsTouch(e.pointerType !== 'mouse')}
+      className="relative space-y-2"
+    >
       <div
-        className="relative w-full overflow-hidden rounded-lg"
-        style={{ minHeight: `${minHeightPx}px` }}
+        className="relative w-full"
         onMouseDown={() => {
-          if (showTagMenu) setShowTagMenu(false);
-          if (showFormatMenu) setShowFormatMenu(false);
+          setShowTagMenu(false);
+          setShowFormatMenu(false);
         }}
       >
+        {!bodyValue && !isComposing && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 p-1 text-sm leading-relaxed text-slate-400 select-none"
+          >
+            {placeholder}
+          </div>
+        )}
         <div
-          ref={backdropRef}
-          aria-hidden="true"
-          className="pointer-events-none w-full h-full whitespace-pre-wrap break-words text-sm leading-relaxed font-sans text-slate-800 p-1"
-          style={{ minHeight: `${minHeightPx}px` }}
-        >
-          {bodyValue ? (
-            <>
-              {renderBearLiveTokens(bodyValue)}
-              {bodyValue.endsWith('\n') ? '\n ' : ''}
-            </>
-          ) : (
-            <span className="text-slate-400 select-none">{placeholder}</span>
-          )}
-        </div>
-
-        <textarea
-          ref={textareaRef}
-          value={bodyValue}
-          onChange={handleTextareaChange}
+          ref={editableRef}
+          contentEditable
+          suppressContentEditableWarning
+          role="textbox"
+          aria-multiline="true"
+          aria-label={placeholder}
+          spellCheck={false}
+          onInput={() => {
+            if (!composingRef.current) syncFromDOM();
+          }}
           onCompositionStart={() => {
-            isComposingRef.current = true;
+            composingRef.current = true;
+            setIsComposing(true);
           }}
-          onCompositionEnd={(e) => {
-            isComposingRef.current = false;
-            handleTextareaChange(e);
+          onCompositionEnd={() => {
+            composingRef.current = false;
+            setIsComposing(false);
+            syncFromDOM();
           }}
-          onScroll={handleScroll}
-          onSelect={checkTextSelection}
-          onKeyUp={checkTextSelection}
-          onMouseUp={checkTextSelection}
-          onKeyDown={(e) => {
-            if (e.nativeEvent?.isComposing || isComposingRef.current) return;
-
-            // 1. 快捷撤回 (Ctrl+Z) 与 重做 (Ctrl+Y / Ctrl+Shift+Z)
-            if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) {
-              e.preventDefault();
-              if (e.shiftKey) handleRedo();
-              else handleUndo();
-              return;
-            }
-            if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || e.key === 'Y')) {
-              e.preventDefault();
-              handleRedo();
-              return;
-            }
-
-            // 2. 熊掌记退格（Backspace）撤销语法前缀
-            if (e.key === 'Backspace') {
-              const el = textareaRef.current;
-              if (el && el.selectionStart === el.selectionEnd) {
-                const pos = el.selectionStart;
-                const beforeCursor = bodyValue.slice(0, pos);
-                const lineStart = beforeCursor.lastIndexOf('\n') + 1;
-                const lineUpToCursor = beforeCursor.slice(lineStart);
-                const prefixMatch = lineUpToCursor.match(/^(\s*)(>|-|\*|\d+\.)\s$/);
-                if (prefixMatch) {
-                  e.preventDefault();
-                  const indent = prefixMatch[1];
-                  const sym = prefixMatch[2];
-                  const nextBody = bodyValue.slice(0, lineStart) + indent + sym + bodyValue.slice(pos);
-                  onBodyChange(nextBody);
-                  pushHistory(nextBody);
-                  setTimeout(() => {
-                    const newPos = lineStart + indent.length + sym.length;
-                    el.setSelectionRange(newPos, newPos);
-                  }, 0);
-                  return;
-                }
-              }
-            }
-
-            // 3. 回车处理：空前缀清除 或 标签确认
-            if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
-              const el = textareaRef.current;
-              if (el && el.selectionStart === el.selectionEnd) {
-                const pos = el.selectionStart;
-                const beforeCursor = bodyValue.slice(0, pos);
-                const lineStart = beforeCursor.lastIndexOf('\n') + 1;
-                const lineUpToCursor = beforeCursor.slice(lineStart);
-                const emptyPrefixMatch = lineUpToCursor.match(/^(\s*)(>|-|\*|\d+\.)\s$/);
-                if (emptyPrefixMatch) {
-                  e.preventDefault();
-                  const nextBody = bodyValue.slice(0, lineStart) + bodyValue.slice(pos);
-                  onBodyChange(nextBody);
-                  pushHistory(nextBody);
-                  setTimeout(() => {
-                    el.setSelectionRange(lineStart, lineStart);
-                  }, 0);
-                  return;
-                }
-                const trailingTagMatch = beforeCursor.match(/(^|\s)#([^\s#.,!?;:"'()[\]{}]+)$/);
-                if (trailingTagMatch) {
-                  e.preventDefault();
-                  const tagStr = trailingTagMatch[2];
-                  const matchStart = pos - trailingTagMatch[2].length - 1;
-                  const nextBody = bodyValue.slice(0, matchStart) + bodyValue.slice(pos);
-                  addTagToBottomTray(tagStr);
-                  onBodyChange(nextBody);
-                  pushHistory(nextBody);
-                  setTimeout(() => {
-                    el.setSelectionRange(matchStart, matchStart);
-                  }, 0);
-                  return;
-                }
-              }
-            }
-
-            if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-              e.preventDefault();
-              onSubmit?.();
-            }
-          }}
-          rows={rows}
-          className="absolute inset-0 w-full h-full resize-none border-none outline-none bg-transparent text-transparent caret-emerald-600 selection:bg-emerald-500/20 selection:text-transparent text-sm leading-relaxed font-sans p-1 overflow-y-auto"
-          style={{ minHeight: `${minHeightPx}px` }}
+          onKeyDown={handleKeyDown}
+          onPaste={handlePaste}
+          className="md-live-editor relative w-full p-1 text-sm leading-relaxed text-slate-800 overflow-y-auto"
+          style={{ minHeight: `${rows * 24 + 12}px`, maxHeight: 'min(60vh, 480px)' }}
         />
       </div>
 
@@ -617,6 +415,9 @@ export default function BearLiveEditor({
           ))}
         </div>
       )}
+
+      {/* 触屏操作时，排版按钮单独占一行，避免遮挡正文 */}
+      {isTouch && toolbar}
 
       {/* Flomo 同款底部工具栏 */}
       <div className="flex items-center justify-between pt-2 border-t border-slate-100 relative">
@@ -716,8 +517,9 @@ export default function BearLiveEditor({
 
           <div className="relative">
             <button
+              ref={aaBtnRef}
               type="button"
-              onMouseDown={(e) => e.stopPropagation()}
+              onMouseDown={(e) => e.preventDefault()}
               onClick={() => {
                 setShowFormatMenu((prev) => !prev);
                 setShowTagMenu(false);
@@ -730,7 +532,7 @@ export default function BearLiveEditor({
               Aa
             </button>
 
-            {showFormatMenu && renderUnifiedFormatToolbar(false)}
+            {!isTouch && toolbar}
           </div>
         </div>
 

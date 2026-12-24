@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Sparkles, Shuffle } from 'lucide-react';
 import FormattedMarkdown from '../FormattedMarkdown.jsx';
+import PendingToggle from '../PendingToggle.jsx';
 import { extractTags, formatTime } from '../../utils/markdownParser.js';
 
 export default function ReviewView({
@@ -9,16 +10,19 @@ export default function ReviewView({
   selectedTag,
   onSelectTagFilter,
   onMarkReviewed,
+  onTogglePending,
   showToast
 }) {
   const [reviewMode, setReviewMode] = useState('deck'); // 'deck' | 'random' | 'time'
   const [reviewTagFilter, setReviewTagFilter] = useState('ALL');
   const [deckIndex, setDeckIndex] = useState(0);
-  const [randomMemos, setRandomMemos] = useState([]);
+  const [randomIds, setRandomIds] = useState([]);
+  const randomMemos = randomIds.map((id) => memos.find((m) => m.id === id)).filter(Boolean);
 
   const reviewDeckMemos = useMemo(() => {
     if (reviewTagFilter === 'ALL') return memos;
     if (reviewTagFilter === 'STARRED') return memos.filter((m) => m.starred);
+    if (reviewTagFilter === 'PENDING') return memos.filter((m) => m.pending);
     return memos.filter((m) => {
       const tags = extractTags(m.content);
       return tags.some((t) => t === reviewTagFilter || t.startsWith(reviewTagFilter + '/'));
@@ -27,7 +31,7 @@ export default function ReviewView({
 
   const shuffleRandomMemos = () => {
     const shuffled = [...memos].sort(() => 0.5 - Math.random());
-    setRandomMemos(shuffled.slice(0, Math.min(3, shuffled.length)));
+    setRandomIds(shuffled.slice(0, 3).map((m) => m.id));
   };
 
   useEffect(() => {
@@ -141,6 +145,19 @@ export default function ReviewView({
               >
                 星标 ({memos.filter((m) => m.starred).length})
               </button>
+              <button
+                onClick={() => {
+                  setReviewTagFilter('PENDING');
+                  setDeckIndex(0);
+                }}
+                className={`px-2.5 py-1 rounded-lg text-xs font-medium ${
+                  reviewTagFilter === 'PENDING'
+                    ? 'bg-sky-600 text-white'
+                    : 'bg-sky-50 text-sky-800 hover:bg-sky-100'
+                }`}
+              >
+                待整理 ({memos.filter((m) => m.pending).length})
+              </button>
               {tagTree.map((t) => (
                 <button
                   key={t.fullTag}
@@ -166,8 +183,14 @@ export default function ReviewView({
                     <span>
                       卡片 {(deckIndex % reviewDeckMemos.length) + 1} / {reviewDeckMemos.length}
                     </span>
-                    <span>
+                    <span className="flex items-center gap-1">
                       {formatTime(reviewDeckMemos[deckIndex % reviewDeckMemos.length].createdAt)}
+                      <PendingToggle
+                        pending={reviewDeckMemos[deckIndex % reviewDeckMemos.length].pending}
+                        onToggle={() =>
+                          onTogglePending(reviewDeckMemos[deckIndex % reviewDeckMemos.length].id)
+                        }
+                      />
                     </span>
                   </div>
                   <FormattedMarkdown
@@ -234,8 +257,9 @@ export default function ReviewView({
             <div className="grid grid-cols-1 gap-3">
               {randomMemos.map((m) => (
                 <div key={m.id} className="p-4 rounded-xl bg-slate-50 border border-slate-200/80">
-                  <div className="text-[11px] text-slate-400 mb-1.5 font-mono">
+                  <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1.5 font-mono">
                     {formatTime(m.createdAt)}
+                    <PendingToggle pending={m.pending} onToggle={() => onTogglePending(m.id)} />
                   </div>
                   <FormattedMarkdown text={m.content} />
                   {renderBottomTagBar(m.content)}
@@ -260,8 +284,11 @@ export default function ReviewView({
                     <span className="text-[11px] font-mono text-slate-400">
                       {formatTime(m.createdAt)}
                     </span>
-                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">
-                      {badge}
+                    <span className="flex items-center gap-1.5">
+                      <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                        {badge}
+                      </span>
+                      <PendingToggle pending={m.pending} onToggle={() => onTogglePending(m.id)} />
                     </span>
                   </div>
                   <FormattedMarkdown text={m.content} />

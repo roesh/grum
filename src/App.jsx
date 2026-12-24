@@ -3,7 +3,6 @@ import {
   Search,
   Hash,
   X,
-  ExternalLink,
   Sparkles,
   FolderOpen,
   Layers,
@@ -12,8 +11,7 @@ import {
   Menu
 } from 'lucide-react';
 import { useMemos } from './hooks/useMemos.js';
-import { stripTagsFromBody, extractTags } from './utils/markdownParser.js';
-import { openNativePiPWindow } from './services/pipService.js';
+import { useQuickNote } from './hooks/useQuickNote.js';
 import Sidebar from './components/Sidebar.jsx';
 import FloatingWidget from './components/FloatingWidget.jsx';
 import StreamView from './components/views/StreamView.jsx';
@@ -45,6 +43,9 @@ export default function App() {
     setSelectedDate,
     searchQuery,
     setSearchQuery,
+    pendingOnly,
+    setPendingOnly,
+    pendingCount,
     savedHandlePending,
     connectedFolderName,
     lastSyncTime,
@@ -55,47 +56,17 @@ export default function App() {
     deleteMemo,
     togglePinMemo,
     toggleStarMemo,
+    togglePendingMemo,
     saveEditMemo,
     markReviewed,
     importMemosList
   } = useMemos(showToast);
 
-  // 大嘴怪悬浮窗状态
-  const [widgetVisible, setWidgetVisible] = useState(true);
-  const [widgetExpanded, setWidgetExpanded] = useState(false);
-  const [widgetDraggingOver, setWidgetDraggingOver] = useState(false);
-  const [widgetBody, setWidgetBody] = useState('');
-  const [widgetTags, setWidgetTags] = useState([]);
-  const [widgetSourceUrl, setWidgetSourceUrl] = useState('');
-  const [widgetAttachments, setWidgetAttachments] = useState([]);
-  const [pipActive, setPipActive] = useState(false);
+  const quickNote = useQuickNote({ onAddMemo: addMemo, showToast });
 
-  const simulateDragSample = (sampleText, sampleUrl) => {
-    setWidgetDraggingOver(true);
-    setWidgetVisible(true);
-    setTimeout(() => {
-      setWidgetDraggingOver(false);
-      let suggestedTags = extractTags(sampleText);
-      if (suggestedTags.length === 0 && /^[A-Za-z0-9\s.,!?;:'"*=—()-]+$/.test(sampleText.trim())) {
-        suggestedTags = ['语言学习/英语'];
-      }
-      setWidgetBody(stripTagsFromBody(sampleText));
-      setWidgetTags(suggestedTags);
-      setWidgetSourceUrl(sampleUrl || '');
-      setWidgetExpanded(true);
-    }, 400);
-  };
-
-  const handleLaunchPiP = async () => {
-    const win = await openNativePiPWindow({
-      onSaveMemo: (txt) => addMemo(txt, []),
-      onClose: () => setPipActive(false),
-      onFallback: (msg) => {
-        showToast(msg, 'info');
-        setWidgetVisible(true);
-      }
-    });
-    if (win) setPipActive(true);
+  const simulateDragSample = (text, html) => {
+    quickNote.ingest(text, html);
+    if (!quickNote.pipWindow) quickNote.openWindow(true);
   };
 
   return (
@@ -119,6 +90,9 @@ export default function App() {
         setSelectedTag={setSelectedTag}
         selectedDate={selectedDate}
         setSelectedDate={setSelectedDate}
+        pendingOnly={pendingOnly}
+        setPendingOnly={setPendingOnly}
+        pendingCount={pendingCount}
         connectedFolderName={connectedFolderName}
         sidebarCollapsed={sidebarCollapsed}
         setSidebarCollapsed={setSidebarCollapsed}
@@ -171,33 +145,6 @@ export default function App() {
               )}
             </div>
           </div>
-
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <button
-              onClick={() => {
-                setWidgetVisible(true);
-                setWidgetExpanded((prev) => !prev);
-              }}
-              className="flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors"
-            >
-              <span>🦖</span>
-              <span className="hidden sm:inline">
-                {widgetExpanded ? '收起悬浮窗' : '展开悬浮窗'}
-              </span>
-            </button>
-
-            <button
-              onClick={handleLaunchPiP}
-              className="flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-900 text-white hover:bg-slate-800 transition-colors shadow-sm"
-              title="弹出桌面常驻小窗"
-            >
-              <ExternalLink className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">
-                {pipActive ? '桌面小窗运行中' : '弹出桌面悬浮窗'}
-              </span>
-              <span className="sm:hidden">PiP</span>
-            </button>
-          </div>
         </header>
 
         <div className="max-w-3xl w-full mx-auto px-3 sm:px-6 md:px-8 py-4 sm:py-6 space-y-4 sm:space-y-5 pb-36">
@@ -211,10 +158,13 @@ export default function App() {
               setSelectedDate={setSelectedDate}
               searchQuery={searchQuery}
               setSearchQuery={setSearchQuery}
+              pendingOnly={pendingOnly}
+              setPendingOnly={setPendingOnly}
               onAddMemo={addMemo}
               onDeleteMemo={deleteMemo}
               onTogglePin={togglePinMemo}
               onToggleStar={toggleStarMemo}
+              onTogglePending={togglePendingMemo}
               onSaveEdit={saveEditMemo}
               onSimulateDrag={simulateDragSample}
             />
@@ -230,6 +180,7 @@ export default function App() {
                 setActiveTab('stream');
               }}
               onMarkReviewed={markReviewed}
+              onTogglePending={togglePendingMemo}
               showToast={showToast}
             />
           )}
@@ -237,6 +188,7 @@ export default function App() {
           {activeTab === 'sync' && (
             <SyncView
               memos={memos}
+              pendingCount={pendingCount}
               connectedFolderName={connectedFolderName}
               savedHandlePending={savedHandlePending}
               lastSyncTime={lastSyncTime}
@@ -288,33 +240,8 @@ export default function App() {
         </nav>
       </main>
 
-      {/* 右下角常驻大嘴怪悬浮窗 */}
-      <FloatingWidget
-        visible={widgetVisible}
-        expanded={widgetExpanded}
-        setExpanded={setWidgetExpanded}
-        draggingOver={widgetDraggingOver}
-        setDraggingOver={setWidgetDraggingOver}
-        widgetBody={widgetBody}
-        setWidgetBody={setWidgetBody}
-        widgetTags={widgetTags}
-        setWidgetTags={setWidgetTags}
-        widgetSourceUrl={widgetSourceUrl}
-        setWidgetSourceUrl={setWidgetSourceUrl}
-        widgetAttachments={widgetAttachments}
-        setWidgetAttachments={setWidgetAttachments}
-        allUniqueTags={allUniqueTags}
-        onSave={() => {
-          if (!widgetBody.trim() && widgetTags.length === 0 && widgetAttachments.length === 0)
-            return;
-          addMemo(widgetBody, widgetTags, widgetSourceUrl, widgetAttachments);
-          setWidgetBody('');
-          setWidgetTags([]);
-          setWidgetSourceUrl('');
-          setWidgetAttachments([]);
-          setWidgetExpanded(false);
-        }}
-      />
+      {/* 右下角快记入口与桌面小窗 */}
+      <FloatingWidget note={quickNote} allUniqueTags={allUniqueTags} />
     </div>
   );
 }

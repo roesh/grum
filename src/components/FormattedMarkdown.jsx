@@ -1,146 +1,75 @@
 import React from 'react';
-import { stripTagsFromBody } from '../utils/markdownParser.js';
+import { parseMarkdownLine, stripTagsFromBody, tokenizeInlineMarkdown } from '../utils/markdownParser.js';
+import { HEADING_CLASSES, INLINE_STYLES } from './editor/editableDom.js';
 
-// 卡片展示态的轻量 Markdown 渲染器（支持加粗、斜体、高亮 ==text==、删除线、行内代码、无序/有序列表、引用）
+const HEADING_TAGS = { 1: 'h2', 2: 'h3', 3: 'h4' };
+
+function renderInline(line) {
+  return tokenizeInlineMarkdown(line).map((tok, idx) => {
+    if (tok.type === 'text') return <React.Fragment key={idx}>{tok.content}</React.Fragment>;
+    const { tag: Tag, className } = INLINE_STYLES[tok.type];
+    return <Tag key={idx} className={className}>{tok.content}</Tag>;
+  });
+}
+
+function renderListItem({ kind, num, indent, content }, idx) {
+  return (
+    <li
+      key={idx}
+      className="flex items-baseline gap-2 leading-relaxed"
+      style={{ paddingLeft: `${Math.min(indent.length, 8) * 0.5}em` }}
+    >
+      <span className="text-emerald-600 font-semibold tabular-nums shrink-0 select-none">
+        {kind === 'ol' ? `${num}.` : '•'}
+      </span>
+      <span className="min-w-0 flex-1 break-words">{renderInline(content)}</span>
+    </li>
+  );
+}
+
+// 卡片展示态的轻量 Markdown 渲染器：与编辑器共用词法与样式，支持标题、列表、引用、分隔线与行内样式
 export default function FormattedMarkdown({ text }) {
   const cleanText = stripTagsFromBody(text);
   if (!cleanText) {
     return <p className="text-slate-400 italic text-xs">（仅标签卡片）</p>;
   }
 
-  const renderInline = (lineStr) => {
-    const tokenRegex = /(\*{2}[^*]+\*{2}|==[^=]+==|~~[^~]+~~|`[^`]+`|\*[^*\s][^*]*\*)/g;
-    const parts = lineStr.split(tokenRegex);
-    return parts.map((part, idx) => {
-      if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
-        return (
-          <strong key={idx} className="font-semibold text-slate-900">
-            {part.slice(2, -2)}
-          </strong>
-        );
-      }
-      if (part.startsWith('==') && part.endsWith('==') && part.length > 4) {
-        return (
-          <mark key={idx} className="bg-amber-200/80 text-slate-900 px-1 rounded">
-            {part.slice(2, -2)}
-          </mark>
-        );
-      }
-      if (part.startsWith('~~') && part.endsWith('~~') && part.length > 4) {
-        return (
-          <del key={idx} className="text-slate-400 line-through">
-            {part.slice(2, -2)}
-          </del>
-        );
-      }
-      if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
-        return (
-          <code
-            key={idx}
-            className="bg-slate-100 text-emerald-700 px-1.5 py-0.5 rounded text-xs font-mono"
-          >
-            {part.slice(1, -1)}
-          </code>
-        );
-      }
-      if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
-        return (
-          <em key={idx} className="italic text-slate-800">
-            {part.slice(1, -1)}
-          </em>
-        );
-      }
-      return <React.Fragment key={idx}>{part}</React.Fragment>;
-    });
-  };
-
-  const lines = cleanText.split('\n');
-  const elements = [];
-  let listType = null;
-  let listItems = [];
-
-  const flushList = (keyPrefix) => {
-    if (!listType || listItems.length === 0) return;
-    if (listType === 'ul') {
-      elements.push(
-        <ul key={`ul-${keyPrefix}`} className="list-disc list-inside space-y-1 my-1 text-slate-700">
-          {listItems.map((item, i) => (
-            <li key={i} className="leading-relaxed">
-              {renderInline(item)}
-            </li>
-          ))}
-        </ul>
-      );
-    } else if (listType === 'ol') {
-      elements.push(
-        <ol key={`ol-${keyPrefix}`} className="list-decimal list-inside space-y-1 my-1 text-slate-700">
-          {listItems.map((item, i) => (
-            <li key={i} className="leading-relaxed">
-              {renderInline(item)}
-            </li>
-          ))}
-        </ol>
-      );
-    }
-    listType = null;
-    listItems = [];
-  };
-
-  lines.forEach((rawLine, idx) => {
-    const line = rawLine.trim();
-    if (!line) {
-      flushList(idx);
-      return;
-    }
-
-    const ulMatch = line.match(/^[-*]\s+(.+)$/);
-    if (ulMatch) {
-      if (listType !== 'ul') flushList(idx);
-      listType = 'ul';
-      listItems.push(ulMatch[1]);
-      return;
-    }
-
-    const olMatch = line.match(/^\d+\.\s+(.+)$/);
-    if (olMatch) {
-      if (listType !== 'ol') flushList(idx);
-      listType = 'ol';
-      listItems.push(olMatch[1]);
-      return;
-    }
-
-    flushList(idx);
-
-    if (line.startsWith('>')) {
-      const quoteText = line.replace(/^>\s*/, '');
-      elements.push(
-        <blockquote
-          key={`q-${idx}`}
-          className="border-l-3 border-emerald-400 pl-3 py-0.5 my-1.5 text-slate-600 italic bg-slate-50/70 rounded-r-lg"
-        >
-          {renderInline(quoteText)}
-        </blockquote>
-      );
-      return;
-    }
-
-    if (line.startsWith('### ')) {
-      elements.push(
-        <h4 key={`h3-${idx}`} className="font-bold text-slate-900 text-base mt-1">
-          {renderInline(line.slice(4))}
-        </h4>
-      );
-      return;
-    }
-
-    elements.push(
-      <p key={`p-${idx}`} className="leading-relaxed text-slate-700">
-        {renderInline(line)}
-      </p>
-    );
+  // 将连续的列表行、引用行归为一组；空行转为一段间距
+  const groups = [];
+  cleanText.split('\n').forEach((rawLine) => {
+    const line = parseMarkdownLine(rawLine);
+    const isEmptyMarker = line.marker && line.kind !== 'quote' && !line.content.trim();
+    const kind = isEmptyMarker ? 'paragraph' : line.kind;
+    const type = kind === 'ul' || kind === 'ol' ? 'list' : kind;
+    const item = isEmptyMarker ? { ...line, content: rawLine } : line;
+    const prev = groups[groups.length - 1];
+    if (prev?.type === type && ['list', 'quote', 'blank'].includes(type)) prev.items.push(item);
+    else groups.push({ type, items: [item] });
   });
 
-  flushList('end');
+  const elements = groups.map(({ type, items }, idx) => {
+    const [first] = items;
+    if (type === 'blank') return <div key={idx} className="h-1.5" aria-hidden="true" />;
+    if (type === 'hr') return <hr key={idx} className="border-0 border-t border-slate-200 my-2" />;
+    if (type === 'list') return <ul key={idx} className="list-none pl-0 space-y-1">{items.map(renderListItem)}</ul>;
+    if (type === 'quote') {
+      return (
+        <blockquote
+          key={idx}
+          className="border-l-3 border-emerald-400 bg-emerald-50/40 pl-3 pr-2 py-1 my-1 rounded-r-lg text-slate-600 italic space-y-0.5"
+        >
+          {items.map((q, i) => (
+            <p key={i} className="leading-relaxed break-words">{q.content ? renderInline(q.content) : '\u00A0'}</p>
+          ))}
+        </blockquote>
+      );
+    }
+    if (type === 'heading') {
+      const Tag = HEADING_TAGS[first.level];
+      return <Tag key={idx} className={HEADING_CLASSES[first.level]}>{renderInline(first.content)}</Tag>;
+    }
+    return <p key={idx} className="leading-relaxed break-words">{renderInline(first.content)}</p>;
+  });
 
-  return <div className="space-y-1.5 text-sm">{elements}</div>;
+  return <div className="space-y-1 text-sm text-slate-700">{elements}</div>;
 }

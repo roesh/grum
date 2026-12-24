@@ -1,141 +1,157 @@
 import React from 'react';
-import { Minimize2 } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { Check, ExternalLink, Minimize2, X } from 'lucide-react';
 import BigMouthMascot from './BigMouthMascot.jsx';
 import BearLiveEditor from './BearLiveEditor.jsx';
-import { extractTags, stripTagsFromBody } from '../utils/markdownParser.js';
 
-export default function FloatingWidget({
-  visible,
-  expanded,
-  setExpanded,
-  draggingOver,
-  setDraggingOver,
-  widgetBody,
-  setWidgetBody,
-  widgetTags,
-  setWidgetTags,
-  widgetSourceUrl,
-  setWidgetSourceUrl,
-  widgetAttachments,
-  setWidgetAttachments,
-  allUniqueTags,
-  onSave
-}) {
-  if (!visible) return null;
+function QuickNoteEditor({ note, allUniqueTags }) {
+  const { draft, patchDraft } = note;
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-800">
+          <BigMouthMascot state="eating" size={22} />
+          大嘴怪快记
+        </div>
+        <button
+          type="button"
+          onClick={note.collapse}
+          title="收起（草稿会保留）"
+          className="p-1 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+        >
+          <Minimize2 className="w-3.5 h-3.5" />
+        </button>
+      </div>
+      {draft.sourceUrl && (
+        <div className="flex items-center justify-between text-[11px] text-emerald-700 bg-emerald-50/70 px-2.5 py-1 rounded-lg">
+          <span className="truncate">来源: {draft.sourceUrl}</span>
+          <button type="button" title="移除来源" onClick={() => patchDraft({ sourceUrl: '' })}>
+            <X className="w-3 h-3 text-slate-400 hover:text-slate-600" />
+          </button>
+        </div>
+      )}
+      <BearLiveEditor
+        bodyValue={draft.body}
+        onBodyChange={(body) => patchDraft({ body })}
+        tags={draft.tags}
+        onTagsChange={(tags) => patchDraft({ tags })}
+        allTags={allUniqueTags}
+        attachments={draft.attachments}
+        onAddAttachment={(att) => patchDraft((d) => ({ attachments: [...d.attachments, att] }))}
+        onRemoveAttachment={(id) =>
+          patchDraft((d) => ({ attachments: d.attachments.filter((a) => a.id !== id) }))
+        }
+        onSubmit={note.save}
+        submitLabel="保存"
+        placeholder="随手记，支持 Markdown 与 #标签"
+        rows={6}
+        compact
+        autoFocus
+      />
+    </div>
+  );
+}
 
-  const handleDropIntoBigMouth = (e) => {
+// 桌面小窗收起时的单行状态：可拖入文字、点击展开；有草稿时可直接保存
+function CompactBar({ note, draggingOver }) {
+  const preview = note.draft.body.trim() || note.draft.tags.map((t) => `#${t}`).join(' ');
+  let label = '拖入文字，或点击记录';
+  if (note.hasDraft) label = preview || '图片草稿';
+  if (draggingOver) label = '松手收下';
+  return (
+    <div className="h-full flex items-center gap-1.5">
+      <button
+        type="button"
+        onClick={note.expand}
+        title="展开编辑"
+        className="h-full min-w-0 flex-1 flex items-center gap-2.5 text-left cursor-pointer"
+      >
+        <BigMouthMascot state={draggingOver ? 'hover' : 'idle'} size={34} />
+        <span className={`truncate text-sm ${note.hasDraft ? 'text-slate-800' : 'text-slate-500'}`}>
+          {label}
+        </span>
+      </button>
+      {note.hasDraft && (
+        <button
+          type="button"
+          onClick={note.save}
+          className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+        >
+          <Check className="w-3.5 h-3.5" />
+          保存
+        </button>
+      )}
+    </div>
+  );
+}
+
+// 快记入口：右下角按钮打开桌面小窗；浏览器不支持时改为页内面板
+export default function FloatingWidget({ note, allUniqueTags }) {
+  const [draggingOver, setDraggingOver] = React.useState(false);
+  const { pipWindow, expanded, panelOpen } = note;
+
+  const dropProps = {
+    onDragOver: (e) => {
+      e.preventDefault();
+      setDraggingOver(true);
+    },
+    onDragLeave: (e) => {
+      if (!e.currentTarget.contains(e.relatedTarget)) setDraggingOver(false);
+    }
+  };
+  const readDrop = (e) => {
     e.preventDefault();
-    e.stopPropagation();
     setDraggingOver(false);
-
-    const droppedText = e.dataTransfer.getData('text/plain') || '';
-    const droppedHtml = e.dataTransfer.getData('text/html') || '';
-
-    let detectedUrl = '';
-    if (droppedHtml) {
-      const hrefMatch = droppedHtml.match(/href=["'](https?:\/\/[^"']+)["']/i);
-      if (hrefMatch) detectedUrl = hrefMatch[1];
-    }
-
-    const existingTags = extractTags(droppedText);
-    const cleanBody = stripTagsFromBody(droppedText);
-
-    let finalTags = existingTags;
-    if (finalTags.length === 0) {
-      if (cleanBody && /^[A-Za-z0-9\s.,!?;:'"—()-]+$/.test(cleanBody)) {
-        finalTags = ['语言学习/英语'];
-      } else if (/[\u3040-\u30ff]/.test(cleanBody)) {
-        finalTags = ['语言学习/日语'];
-      }
-    }
-
-    setWidgetBody(cleanBody);
-    setWidgetTags(finalTags);
-    setWidgetSourceUrl(detectedUrl);
-    setExpanded(true);
+    return note.ingest(e.dataTransfer.getData('text/plain'), e.dataTransfer.getData('text/html'));
   };
 
   return (
-    <div
-      onDragOver={(e) => {
-        e.preventDefault();
-        if (!draggingOver) setDraggingOver(true);
-      }}
-      onDragLeave={() => setDraggingOver(false)}
-      onDrop={handleDropIntoBigMouth}
-      className={`fixed bottom-14 md:bottom-5 right-3 sm:right-5 z-40 transition-all duration-300 ${
-        expanded ? 'w-[calc(100vw-24px)] sm:w-80 max-w-sm' : 'w-44 sm:w-48'
-      }`}
-    >
-      {!expanded ? (
-        <div
-          onClick={() => setExpanded(true)}
-          className={`group rounded-2xl p-2.5 sm:p-3 border-2 shadow-xl backdrop-blur cursor-pointer flex items-center gap-2.5 sm:gap-3 transition-all ${
-            draggingOver
-              ? 'bg-emerald-50 border-emerald-500 scale-110 ring-4 ring-emerald-500/20'
-              : 'bg-white/95 border-emerald-200 hover:border-emerald-400 hover:shadow-2xl'
-          }`}
-        >
-          <BigMouthMascot state={draggingOver ? 'hover' : 'idle'} size={46} />
-          <div className="min-w-0 flex-1">
-            <div className="text-xs font-bold text-slate-800 group-hover:text-emerald-700">
-              {draggingOver ? '松手喂给我！' : '大嘴怪快记'}
-            </div>
-            <div className="text-[11px] text-slate-400 leading-tight mt-0.5 truncate">
-              {draggingOver ? '自动展开编辑框...' : '拖入文字 或 点击快记'}
-            </div>
+    <>
+      <div className="fixed bottom-16 md:bottom-5 right-3 sm:right-5 z-40 flex flex-col items-end gap-2">
+        {panelOpen && (
+          <div className="w-[calc(100vw-24px)] max-w-sm bg-white rounded-2xl border border-emerald-300 shadow-2xl p-3.5 animate-fade-in">
+            <QuickNoteEditor note={note} allUniqueTags={allUniqueTags} />
           </div>
-        </div>
-      ) : (
-        <div className="bg-white rounded-2xl border-2 border-emerald-500 shadow-2xl overflow-visible animate-fade-in">
-          <div className="bg-emerald-600 text-white px-3.5 py-2.5 flex items-center justify-between rounded-t-[14px]">
-            <div className="flex items-center gap-2">
-              <BigMouthMascot state="eating" size={26} />
-              <div className="text-xs font-bold">大嘴怪快记窗</div>
-            </div>
-            <button
-              onClick={() => setExpanded(false)}
-              title="收起"
-              className="p-1 rounded-lg hover:bg-emerald-700 text-emerald-100 hover:text-white"
-            >
-              <Minimize2 className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          <div className="p-3.5 space-y-2">
-            {widgetSourceUrl && (
-              <div className="flex items-center justify-between text-[11px] text-emerald-700 bg-emerald-50/70 px-2.5 py-1 rounded-lg">
-                <span className="truncate">🔗 来源: {widgetSourceUrl}</span>
-                <button
-                  onClick={() => setWidgetSourceUrl('')}
-                  className="text-slate-400 hover:text-slate-600 ml-2"
-                >
-                  ×
-                </button>
-              </div>
+        )}
+        {!panelOpen && (
+          <button
+            type="button"
+            onClick={note.toggleWindow}
+            {...dropProps}
+            onDrop={(e) => {
+              if (readDrop(e) && !pipWindow) note.setPanelOpen(true);
+            }}
+            title={pipWindow ? '关闭桌面小窗' : '弹出桌面小窗'}
+            aria-label={pipWindow ? '关闭桌面小窗' : '弹出桌面小窗'}
+            className={`w-11 h-11 rounded-xl border shadow-lg flex items-center justify-center transition-colors ${
+              pipWindow || draggingOver
+                ? 'bg-emerald-600 border-emerald-600 text-white hover:bg-emerald-700'
+                : 'bg-white border-slate-200 text-emerald-700 hover:border-emerald-400 hover:bg-emerald-50'
+            }`}
+          >
+            <ExternalLink className="w-5 h-5" />
+          </button>
+        )}
+      </div>
+      {pipWindow &&
+        createPortal(
+          <div
+            {...dropProps}
+            onDrop={(e) => {
+              if (readDrop(e)) note.expand();
+            }}
+            className={`h-screen overflow-y-auto ${expanded ? 'p-3' : 'px-2.5'} ${
+              draggingOver ? 'bg-emerald-50' : 'bg-white'
+            }`}
+          >
+            {expanded ? (
+              <QuickNoteEditor note={note} allUniqueTags={allUniqueTags} />
+            ) : (
+              <CompactBar note={note} draggingOver={draggingOver} />
             )}
-
-            <BearLiveEditor
-              bodyValue={widgetBody}
-              onBodyChange={setWidgetBody}
-              tags={widgetTags}
-              onTagsChange={setWidgetTags}
-              allTags={allUniqueTags}
-              attachments={widgetAttachments}
-              onAddAttachment={(att) => setWidgetAttachments((prev) => [...prev, att])}
-              onRemoveAttachment={(id) =>
-                setWidgetAttachments((prev) => prev.filter((item) => item.id !== id))
-              }
-              onSubmit={onSave}
-              submitLabel="保存"
-              placeholder="拖入网页句子或直接记录（输入 #标签 按空格自动移入下方标签栏）..."
-              rows={4}
-              compact
-              autoFocus
-            />
-          </div>
-        </div>
-      )}
-    </div>
+          </div>,
+          pipWindow.document.body
+        )}
+    </>
   );
 }
