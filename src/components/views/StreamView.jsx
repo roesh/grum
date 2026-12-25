@@ -11,7 +11,7 @@ const EMPTY_DRAFT = { body: '', tags: [], attachments: [] };
 function Composer({ drafts, allTags, onAddMemo }) {
   const [draft, patchDraft] = useDraft(drafts, 'new', () => EMPTY_DRAFT);
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-3.5 sm:p-4 focus-within:border-emerald-500 focus-within:ring-4 focus-within:ring-emerald-500/10 transition-all">
+    <div className="bg-surface rounded-2xl border border-slate-200/90 shadow-sm p-3.5 sm:p-4 focus-within:border-emerald-500 focus-within:ring-4 focus-within:ring-emerald-500/10 transition-all">
       <LiveEditor
         bodyValue={draft.body}
         onBodyChange={(body) => patchDraft({ body })}
@@ -62,17 +62,17 @@ function StreamView({
           <div className="flex items-center gap-2 flex-wrap">
             <span>筛选中：</span>
             {pendingOnly && (
-              <span className="bg-emerald-600 text-white px-2.5 py-0.5 rounded-full font-medium">
+              <span className="bg-primary text-white px-2.5 py-0.5 rounded-full font-medium">
                 待整理
               </span>
             )}
             {selectedTag && (
-              <span className="bg-emerald-600 text-white px-2.5 py-0.5 rounded-full font-medium">
+              <span className="bg-primary text-white px-2.5 py-0.5 rounded-full font-medium">
                 #{selectedTag}
               </span>
             )}
             {selectedDate && (
-              <span className="bg-slate-800 text-white px-2 py-0.5 rounded-md font-medium">
+              <span className="bg-ink text-white px-2 py-0.5 rounded-md font-medium">
                 {selectedDate}
               </span>
             )}
@@ -98,7 +98,7 @@ function StreamView({
       )}
 
       {filteredMemos.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-slate-200/70 p-10 text-center">
+        <div className="bg-surface rounded-2xl border border-slate-200/70 p-10 text-center">
           <GrumMascot state="idle" size={44} />
           <div className="text-sm font-semibold text-slate-700 mt-2">
             {pendingOnly ? '没有待整理的闪念' : isFiltering ? '暂无匹配的闪念' : '还没有闪念'}

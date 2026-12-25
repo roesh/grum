@@ -1,20 +1,23 @@
 import React from 'react';
 
 // 自定义形象：把 idle.png / hover.png / eating.png 放进 src/assets/mascot/ 即自动替换下方 SVG
-// 只放 idle.png 也可以，缺少的状态会沿用 idle.png
+// 只放 idle.png 也可以，缺少的状态会沿用 idle.png；文件名加 -dark 的是深色模式下的版本，没有则沿用浅色版
 const customImages = import.meta.glob('../assets/mascot/*.png', {
   eager: true,
   query: '?url',
   import: 'default'
 });
-const getCustomImage = (state) =>
-  customImages[`../assets/mascot/${state}.png`] || customImages['../assets/mascot/idle.png'];
+const getCustomImages = (state) => {
+  const name = customImages[`../assets/mascot/${state}.png`] ? state : 'idle';
+  const light = customImages[`../assets/mascot/${name}.png`];
+  return { light, dark: customImages[`../assets/mascot/${name}-dark.png`] || light };
+};
 
 // 咕噜形象组件（支持待机微笑 idle / 张大嘴等待拖入 hover / 展开编辑 eating 三种状态）
 export default function GrumMascot({ state = 'idle', size = 56 }) {
   const isMouthOpen = state === 'hover';
   const isEating = state === 'eating';
-  const customImage = getCustomImage(state);
+  const custom = getCustomImages(state);
   // 渐变 id 需逐实例唯一：同名 id 所在的 SVG 被隐藏时，其他实例会丢失填色
   const uid = React.useId();
 
@@ -25,8 +28,11 @@ export default function GrumMascot({ state = 'idle', size = 56 }) {
       }`}
       style={{ width: size, height: size }}
     >
-      {customImage ? (
-        <img src={customImage} alt="" draggable={false} className="w-full h-full object-contain" />
+      {custom.light ? (
+        <>
+          <img src={custom.light} alt="" draggable={false} className="theme-light-only w-full h-full object-contain" />
+          <img src={custom.dark} alt="" draggable={false} className="theme-dark-only w-full h-full object-contain" />
+        </>
       ) : (
         <svg viewBox="0 0 120 120" className="w-full h-full drop-shadow-sm">
           <defs>

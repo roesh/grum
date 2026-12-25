@@ -76,7 +76,7 @@ function CompactBar({ note, draggingOver }) {
         <button
           type="button"
           onClick={note.save}
-          className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+          className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-primary hover:bg-primary-hover text-white text-xs font-semibold"
         >
           <Check className="w-3.5 h-3.5" />
           保存
@@ -110,7 +110,7 @@ export default function FloatingWidget({ note, allUniqueTags }) {
     <>
       <div className="fixed bottom-20 right-4 md:bottom-10 md:right-10 z-40 flex flex-col items-end gap-2">
         {panelOpen && (
-          <div className="w-[calc(100vw-24px)] max-w-sm bg-white rounded-2xl border border-emerald-300 shadow-2xl p-3.5 animate-fade-in">
+          <div className="w-[calc(100vw-24px)] max-w-sm bg-surface rounded-2xl border border-emerald-300 shadow-2xl p-3.5 animate-fade-in">
             <QuickNoteEditor note={note} allUniqueTags={allUniqueTags} />
           </div>
         )}
@@ -126,8 +126,8 @@ export default function FloatingWidget({ note, allUniqueTags }) {
             aria-label={pipWindow ? '关闭桌面小窗' : '弹出桌面小窗'}
             className={`w-14 h-14 rounded-2xl shadow-xl flex items-center justify-center transition-colors ${
               pipWindow || draggingOver
-                ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                : 'bg-slate-900 text-white hover:bg-slate-700'
+                ? 'bg-primary text-white hover:bg-primary-hover'
+                : 'bg-ink text-white hover:bg-ink-hover'
             }`}
           >
             <ExternalLink className="w-6 h-6" />
@@ -142,7 +142,7 @@ export default function FloatingWidget({ note, allUniqueTags }) {
               if (readDrop(e)) note.expand();
             }}
             className={`h-screen overflow-y-auto ${expanded ? 'p-3' : 'px-2.5'} ${
-              draggingOver ? 'bg-emerald-50' : 'bg-white'
+              draggingOver ? 'bg-emerald-50' : 'bg-surface'
             }`}
           >
             {expanded ? (

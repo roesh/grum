@@ -14,7 +14,7 @@ export default function AiGuidePanel({ pendingCount, isConnected, showToast }) {
   };
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-6 shadow-sm space-y-3">
+    <div className="bg-surface rounded-2xl border border-slate-200/90 p-4 sm:p-6 shadow-sm space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">

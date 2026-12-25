@@ -99,7 +99,7 @@ export default function SyncView({
 
   return (
     <div className="space-y-5">
-      <div className="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-6 shadow-sm space-y-4">
+      <div className="bg-surface rounded-2xl border border-slate-200/90 p-4 sm:p-6 shadow-sm space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <h2 className="text-lg font-bold text-slate-900">本地文件夹同步</h2>
@@ -121,7 +121,7 @@ export default function SyncView({
 
             <button
               onClick={onConnectFolder}
-              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm transition-all"
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-semibold shadow-sm transition-all"
             >
               <FolderOpen className="w-4 h-4" />
               <span>{connectedFolderName ? '重新选择本地文件夹' : '选择本地同步文件夹'}</span>
@@ -134,14 +134,14 @@ export default function SyncView({
             <span className="font-semibold text-slate-700 flex items-center gap-1.5">
               <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
               <span>当前同步目录：</span>
-              <code className="px-2 py-0.5 rounded bg-white border border-slate-200 text-emerald-700 font-mono">
+              <code className="px-2 py-0.5 rounded bg-surface border border-slate-200 text-emerald-700 font-mono">
                 {connectedFolderName || '未连接'}
               </code>
             </span>
           </div>
           {connectedFolderName && <SyncSettings {...syncSettings} />}
 
-          <div className="divide-y divide-slate-200/70 bg-white rounded-xl border border-slate-200/80 overflow-hidden">
+          <div className="divide-y divide-slate-200/70 bg-surface rounded-xl border border-slate-200/80 overflow-hidden">
             {folderItems.map((f) => (
               <div
                 key={f.name}
@@ -180,7 +180,7 @@ export default function SyncView({
                 <Copy className="w-3.5 h-3.5" /> 复制
               </button>
             </div>
-            <pre className="bg-slate-900 text-slate-100 p-4 rounded-xl text-xs font-mono overflow-x-auto max-h-56 leading-relaxed">
+            <pre className="bg-code text-white/90 p-4 rounded-xl text-xs font-mono overflow-x-auto max-h-56 leading-relaxed">
               {previewText}
             </pre>
           </div>
@@ -193,7 +193,7 @@ export default function SyncView({
         showToast={showToast}
       />
 
-      <div className="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-6 shadow-sm">
+      <div className="bg-surface rounded-2xl border border-slate-200/90 p-4 sm:p-6 shadow-sm">
         <h3 className="text-sm font-bold text-slate-900 mb-1">数据导出与导入</h3>
         <p className="text-xs text-slate-500 mb-4">
           Markdown 只包含笔记内容；完整备份还包含星标、复习记录和图片。导入时只补回缺少的闪念，不会改动已有内容。
@@ -202,7 +202,7 @@ export default function SyncView({
         <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
           <button
             onClick={handleExportMarkdown}
-            className="flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm"
+            className="flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-semibold shadow-sm"
           >
             <Download className="w-3.5 h-3.5" />
             导出笔记 (.md)
@@ -210,7 +210,7 @@ export default function SyncView({
 
           <button
             onClick={handleExportJSON}
-            className="flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold shadow-sm"
+            className="flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-xl bg-ink hover:bg-ink-hover text-white text-xs font-semibold shadow-sm"
           >
             <Download className="w-3.5 h-3.5" />
             导出完整备份 (.json)

@@ -50,7 +50,7 @@ function MemoCard({ memo, drafts, allTags, selectedTag, onSelectTag, actions }) 
   };
   return (
     <div
-      className={`group bg-white rounded-2xl border transition-colors p-3.5 sm:p-4 shadow-sm ${
+      className={`group bg-surface rounded-2xl border transition-colors p-3.5 sm:p-4 shadow-sm ${
         memo.pinned ? 'border-emerald-300 bg-emerald-50/10' : 'border-slate-200/80 hover:border-slate-300'
       }`}
     >

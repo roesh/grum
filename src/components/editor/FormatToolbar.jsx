@@ -91,7 +91,7 @@ export default function FormatToolbar({ mode, inline, editableRef, aaBtnRef, too
       aria-label="文本排版"
       onMouseDown={(e) => e.preventDefault()}
       className={`flex items-center gap-0.5 overflow-x-auto animate-fade-in ${
-        inline ? 'pt-1.5 border-t border-slate-100' : 'bg-white rounded-xl shadow-lg border border-slate-200 p-1'
+        inline ? 'pt-1.5 border-t border-slate-100' : 'bg-surface rounded-xl shadow-lg border border-slate-200 p-1'
       }`}
     >
       {BUTTONS.map(({ key, title, icon: Icon, wrap, tone = 'text-slate-700', divider }) => (

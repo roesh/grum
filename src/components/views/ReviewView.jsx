@@ -49,7 +49,7 @@ function ReviewView({
 
   return (
     <div className="space-y-6">
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 shadow-sm">
+      <div className="bg-surface rounded-2xl border border-slate-200/80 p-4 sm:p-5 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div>
             <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
@@ -66,7 +66,7 @@ function ReviewView({
               onClick={() => setReviewMode('deck')}
               className={`px-3 py-1.5 rounded-lg transition-all ${
                 reviewMode === 'deck'
-                  ? 'bg-white text-emerald-700 shadow-sm font-semibold'
+                  ? 'bg-raised text-emerald-700 shadow-sm font-semibold'
                   : 'text-slate-600'
               }`}
             >
@@ -79,7 +79,7 @@ function ReviewView({
               }}
               className={`px-3 py-1.5 rounded-lg transition-all ${
                 reviewMode === 'random'
-                  ? 'bg-white text-emerald-700 shadow-sm font-semibold'
+                  ? 'bg-raised text-emerald-700 shadow-sm font-semibold'
                   : 'text-slate-600'
               }`}
             >
@@ -89,7 +89,7 @@ function ReviewView({
               onClick={() => setReviewMode('time')}
               className={`px-3 py-1.5 rounded-lg transition-all ${
                 reviewMode === 'time'
-                  ? 'bg-white text-emerald-700 shadow-sm font-semibold'
+                  ? 'bg-raised text-emerald-700 shadow-sm font-semibold'
                   : 'text-slate-600'
               }`}
             >
@@ -109,7 +109,7 @@ function ReviewView({
                 }}
                 className={`px-2.5 py-1 rounded-lg text-xs font-medium ${
                   reviewTagFilter === 'ALL'
-                    ? 'bg-emerald-600 text-white'
+                    ? 'bg-primary text-white'
                     : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                 }`}
               >
@@ -122,7 +122,7 @@ function ReviewView({
                 }}
                 className={`px-2.5 py-1 rounded-lg text-xs font-medium ${
                   reviewTagFilter === 'STARRED'
-                    ? 'bg-amber-500 text-white'
+                    ? 'bg-star text-white'
                     : 'bg-amber-50 text-amber-800 hover:bg-amber-100'
                 }`}
               >
@@ -135,7 +135,7 @@ function ReviewView({
                 }}
                 className={`px-2.5 py-1 rounded-lg text-xs font-medium ${
                   reviewTagFilter === 'PENDING'
-                    ? 'bg-emerald-600 text-white'
+                    ? 'bg-primary text-white'
                     : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
                 }`}
               >
@@ -150,7 +150,7 @@ function ReviewView({
                   }}
                   className={`px-2.5 py-1 rounded-lg text-xs font-medium ${
                     reviewTagFilter === t.fullTag
-                      ? 'bg-emerald-600 text-white'
+                      ? 'bg-primary text-white'
                       : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                   }`}
                 >
@@ -184,7 +184,7 @@ function ReviewView({
                         (prev) => (prev - 1 + reviewDeckMemos.length) % reviewDeckMemos.length
                       )
                     }
-                    className="px-3.5 py-2 rounded-xl text-xs font-medium bg-white border border-slate-200 text-slate-600 hover:bg-slate-100"
+                    className="px-3.5 py-2 rounded-xl text-xs font-medium bg-surface border border-slate-200 text-slate-600 hover:bg-slate-100"
                   >
                     上一张
                   </button>
@@ -205,7 +205,7 @@ function ReviewView({
                         onMarkReviewed(deckMemo.id, 'familiar');
                         setDeckIndex((prev) => (prev + 1) % reviewDeckMemos.length);
                       }}
-                      className="px-4 sm:px-5 py-2 rounded-xl text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm"
+                      className="px-4 sm:px-5 py-2 rounded-xl text-xs font-semibold bg-primary text-white hover:bg-primary-hover shadow-sm"
                     >
                       ✓ 已温习，下一张
                     </button>

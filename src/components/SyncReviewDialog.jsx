@@ -104,12 +104,12 @@ export default function SyncReviewDialog({ review, folderName, onResolve, onPaus
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-scrim">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="sync-review-title"
-        className="w-full max-w-lg max-h-full overflow-y-auto bg-white rounded-2xl shadow-2xl p-5 space-y-3.5 text-sm text-slate-700"
+        className="w-full max-w-lg max-h-full overflow-y-auto bg-surface rounded-2xl shadow-2xl p-5 space-y-3.5 text-sm text-slate-700"
       >
         <div className="flex items-start gap-3">
           <AlertTriangle className="w-5 h-5 mt-0.5 text-amber-500 shrink-0" />

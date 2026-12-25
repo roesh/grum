@@ -34,7 +34,8 @@ export async function openNativePiPWindow({ height = PIP_SIZE.compact, onClose }
   copyStyles(pipWin.document);
   pipWin.document.title = '咕噜记';
   pipWin.document.documentElement.lang = 'zh-CN';
-  pipWin.document.body.className = 'bg-white text-slate-800 antialiased overflow-hidden';
+  pipWin.document.documentElement.dataset.theme = document.documentElement.dataset.theme;
+  pipWin.document.body.className = 'bg-surface text-slate-800 antialiased overflow-hidden';
   pipWin.addEventListener('pagehide', () => onClose?.(), { once: true });
   return pipWin;
 }

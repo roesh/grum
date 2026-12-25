@@ -30,7 +30,7 @@ function LimitInput({ value, max, label, onSave }) {
       onKeyDown={(e) => {
         if (e.key === 'Enter') save();
       }}
-      className="w-16 px-2 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 text-center focus:outline-none focus:border-emerald-500"
+      className="w-16 px-2 py-1 rounded-lg bg-surface border border-slate-200 text-slate-700 text-center focus:outline-none focus:border-emerald-500"
     />
   );
 }
@@ -58,7 +58,7 @@ export default function SyncSettings({
         <select
           value={interval}
           onChange={(e) => onIntervalChange(Number(e.target.value))}
-          className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 focus:outline-none focus:border-emerald-500"
+          className="px-2 py-1 rounded-lg bg-surface border border-slate-200 text-slate-700 focus:outline-none focus:border-emerald-500"
         >
           {INTERVALS.map(({ value, label }) => (
             <option key={value} value={value}>{label}</option>

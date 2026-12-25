@@ -51,7 +51,7 @@ export default function MemoContent({ memo, selectedTag, onSelectTag, onToggleTo
               onClick={() => onSelectTag(tag)}
               className={`inline-flex items-center gap-0.5 px-2.5 py-0.5 rounded-full text-xs font-medium transition-colors ${
                 selectedTag === tag
-                  ? 'bg-emerald-600 text-white'
+                  ? 'bg-primary text-white'
                   : 'bg-emerald-50/90 text-emerald-700 hover:bg-emerald-100/80'
               }`}
             >

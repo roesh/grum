@@ -1,5 +1,79 @@
 @import "tailwindcss";
 
+/* 颜色分两类：
+   1. slate / emerald / amber / rose 色阶按“用途深浅”使用，深色模式下整体换一组值，组件不用单独写深色样式；
+   2. 下面这些按角色命名的颜色，用于底色上要放白字、或两种模式下明暗关系不同的地方。 */
+@theme {
+  --color-surface: #fff; /* 卡片、侧栏、输入框、弹层 */
+  --color-raised: #fff; /* 分段按钮中选中的一项 */
+  --color-primary: var(--color-emerald-600); /* 主按钮与选中状态，配白字 */
+  --color-primary-hover: var(--color-emerald-700);
+  --color-ink: var(--color-slate-900); /* 提示条、小窗按钮等深底，配白字 */
+  --color-ink-hover: var(--color-slate-700);
+  --color-ink-accent: #6ee7b7; /* 深底上的绿色文字与图标 */
+  --color-code: var(--color-slate-900); /* 文件预览 */
+  --color-star: var(--color-amber-500); /* 星标筛选，配白字 */
+  --color-scrim: rgb(15 23 42 / 0.4); /* 弹窗遮罩 */
+}
+
+:root {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --color-surface: #192125;
+  --color-raised: #37444b;
+  --color-primary: #0b7f5c;
+  --color-primary-hover: #0e926a;
+  --color-ink: #35424a;
+  --color-ink-hover: #45545d;
+  --color-code: #0b1013;
+  --color-star: #96650c;
+  --color-scrim: rgb(0 0 0 / 0.6);
+
+  --color-slate-50: #11171a;
+  --color-slate-100: #242e33;
+  --color-slate-200: #303c42;
+  --color-slate-300: #5a6972;
+  --color-slate-400: #8c9ca5;
+  --color-slate-500: #9dacb4;
+  --color-slate-600: #b5c1c7;
+  --color-slate-700: #cad4d8;
+  --color-slate-800: #dee5e8;
+  --color-slate-900: #f1f5f6;
+
+  --color-emerald-50: #15332a;
+  --color-emerald-100: #1a4236;
+  --color-emerald-200: #20594a;
+  --color-emerald-300: #2a7a62;
+  --color-emerald-400: #2fa07d;
+  --color-emerald-500: #35ba8f;
+  --color-emerald-600: #45d0a2;
+  --color-emerald-700: #75dfbb;
+  --color-emerald-800: #98ead0;
+  --color-emerald-900: #bdf4e2;
+
+  --color-amber-50: #33290f;
+  --color-amber-100: #443615;
+  --color-amber-200: #66501c;
+  --color-amber-500: #f3b63f;
+  --color-amber-600: #f5c25d;
+  --color-amber-700: #f7ce7d;
+  --color-amber-800: #fadb9f;
+
+  --color-rose-50: #3b1c22;
+  --color-rose-400: #fb7185;
+  --color-rose-600: #fd8a9b;
+}
+
+/* 只在对应外观下显示的图片 */
+:root[data-theme='dark'] .theme-light-only,
+:root:not([data-theme='dark']) .theme-dark-only {
+  display: none;
+}
+
 @keyframes fadeIn {
   from {
     opacity: 0;
@@ -42,7 +116,7 @@
   height: 15px;
   border: 1.5px solid var(--color-slate-400);
   border-radius: 4px;
-  background: #fff center / 11px no-repeat;
+  background: var(--color-surface) center / 11px no-repeat;
   cursor: pointer;
 }
 
@@ -53,8 +127,8 @@
 
 .md-checkbox[aria-checked='true'],
 .md-todo[data-checked='true']::before {
-  border-color: var(--color-emerald-600);
-  background-color: var(--color-emerald-600);
+  border-color: var(--color-primary);
+  background-color: var(--color-primary);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
 }
 

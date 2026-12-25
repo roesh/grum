@@ -12,12 +12,14 @@ import {
   Menu
 } from 'lucide-react';
 import { useMemos } from './hooks/useMemos.js';
+import { useTheme } from './hooks/useTheme.js';
 import { useQuickNote } from './hooks/useQuickNote.js';
 import Sidebar from './components/Sidebar.jsx';
 import FloatingWidget from './components/FloatingWidget.jsx';
 import StreamView from './components/views/StreamView.jsx';
 import ReviewView from './components/views/ReviewView.jsx';
 import TodoView from './components/views/TodoView.jsx';
+import ThemeToggle from './components/ThemeToggle.jsx';
 import SyncReviewDialog from './components/SyncReviewDialog.jsx';
 import SyncView from './components/views/SyncView.jsx';
 
@@ -87,16 +89,17 @@ export default function App() {
     setFocusId(id);
   }, []);
 
+  const { theme, setTheme } = useTheme();
   const quickNote = useQuickNote({ onAddMemo: actions.addMemo, showToast });
 
   return (
     <div className="h-screen overflow-hidden bg-slate-50 text-slate-800 flex flex-row font-sans selection:bg-emerald-100 selection:text-emerald-900">
       {toast && (
-        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-4 py-2.5 rounded-xl shadow-lg bg-slate-900 text-white text-sm font-medium animate-fade-in max-w-[90vw] pointer-events-none">
+        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-4 py-2.5 rounded-xl shadow-lg bg-ink text-white text-sm font-medium animate-fade-in max-w-[90vw] pointer-events-none">
           {toast.type === 'error' ? (
             <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
           ) : (
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            <CheckCircle2 className="w-4 h-4 text-ink-accent shrink-0" />
           )}
           <span className="truncate">{toast.msg}</span>
           {toast.action && (
@@ -106,7 +109,7 @@ export default function App() {
                 setToast(null);
                 toast.action.onClick();
               }}
-              className="pointer-events-auto shrink-0 ml-2 px-2 py-0.5 rounded-lg text-emerald-300 hover:bg-white/10 font-semibold"
+              className="pointer-events-auto shrink-0 ml-2 px-2 py-0.5 rounded-lg text-ink-accent hover:bg-white/10 font-semibold"
             >
               {toast.action.label}
             </button>
@@ -152,7 +155,7 @@ export default function App() {
           <div className="flex items-center gap-2 flex-1 min-w-0 max-w-md">
             <button
               onClick={() => setMobileDrawerOpen(true)}
-              className="md:hidden p-2 rounded-xl bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 shrink-0"
+              className="md:hidden p-2 rounded-xl bg-surface border border-slate-200 text-slate-600 hover:bg-slate-100 shrink-0"
               title="打开菜单与标签栏"
             >
               <Menu className="w-4 h-4" />
@@ -161,7 +164,7 @@ export default function App() {
             {sidebarCollapsed && (
               <button
                 onClick={() => setSidebarCollapsed(false)}
-                className="hidden md:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 text-slate-600 hover:text-emerald-700 hover:border-emerald-200 text-xs font-medium shrink-0 shadow-2xs transition-colors"
+                className="hidden md:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-surface border border-slate-200 text-slate-600 hover:text-emerald-700 hover:border-emerald-200 text-xs font-medium shrink-0 shadow-2xs transition-colors"
                 title="展开左侧信息栏"
               >
                 <PanelLeftOpen className="w-4 h-4 text-emerald-600" />
@@ -179,7 +182,7 @@ export default function App() {
                   if (activeTab !== 'stream') setActiveTab('stream');
                 }}
                 placeholder="搜索闪念或 #标签..."
-                className="w-full pl-9 pr-7 py-1.5 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/15"
+                className="w-full pl-9 pr-7 py-1.5 bg-surface border border-slate-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/15"
               />
               {searchQuery && (
                 <button
@@ -191,6 +194,7 @@ export default function App() {
               )}
             </div>
           </div>
+          <ThemeToggle theme={theme} onChange={setTheme} />
         </header>
 
         <div className="max-w-3xl w-full mx-auto px-3 sm:px-6 md:px-8 py-4 sm:py-6 space-y-4 sm:space-y-5 pb-36">
@@ -257,7 +261,7 @@ export default function App() {
         </div>
 
         {/* 移动端底部导航栏 */}
-        <nav className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur border-t border-slate-200 px-4 py-1.5 flex items-center justify-around">
+        <nav className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-surface/95 backdrop-blur border-t border-slate-200 px-4 py-1.5 flex items-center justify-around">
           <button
             onClick={() => setActiveTab('stream')}
             className={`flex flex-col items-center gap-0.5 py-1 px-3 rounded-xl text-[11px] font-medium ${

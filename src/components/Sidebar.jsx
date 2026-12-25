@@ -178,7 +178,7 @@ function Sidebar({
               if (isMobile) setMobileDrawerOpen(false);
             }}
             className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-sm font-medium transition-colors ${
-              isActive ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'
+              isActive ? 'bg-primary text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'
             }`}
           >
             <span className="flex items-center gap-2.5">
@@ -264,16 +264,16 @@ function Sidebar({
         <div className="fixed inset-0 z-50 md:hidden flex">
           <div
             onClick={() => setMobileDrawerOpen(false)}
-            className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs"
+            className="fixed inset-0 bg-scrim backdrop-blur-xs"
           />
-          <aside className="relative z-10 w-72 max-w-[82vw] h-full overflow-y-auto bg-white shadow-2xl flex flex-col">
+          <aside className="relative z-10 w-72 max-w-[82vw] h-full overflow-y-auto bg-surface shadow-2xl flex flex-col">
             {renderContent(true)}
           </aside>
         </div>
       )}
 
       {!sidebarCollapsed && (
-        <aside className="hidden md:flex w-60 lg:w-64 h-full overflow-y-auto bg-white border-r border-slate-200/80 flex-col shrink-0 transition-all">
+        <aside className="hidden md:flex w-60 lg:w-64 h-full overflow-y-auto bg-surface border-r border-slate-200/80 flex-col shrink-0 transition-all">
           {renderContent(false)}
         </aside>
       )}

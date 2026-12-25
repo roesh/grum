@@ -3,6 +3,16 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      // 在页面显示之前确定深浅色，避免先闪一下白色；之后由 themeService.js 接管
+      (function () {
+        var saved = null;
+        try { saved = localStorage.getItem('grum-theme'); } catch (e) {}
+        var isDark = saved === 'dark' || (saved !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.dataset.theme = isDark ? 'dark' : 'light';
+      })();
+    </script>
     <title>咕噜记 Grum - 轻记录 · 笔记保存在本地</title>
     <link rel="icon" type="image/png" href="./src/assets/icon/favicon.png" />
     <link rel="apple-touch-icon" href="./src/assets/icon/apple-touch-icon.png" />

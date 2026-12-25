@@ -73,10 +73,12 @@ grum/
     ├── services/
     │   ├── browserStore.js           # 浏览器存储与多标签页通知
     │   ├── folderNotes.js            # 本地文件夹扫描与写入
+    │   ├── themeService.js           # 深浅色的保存与应用
     │   └── pipService.js             # 跨网页置顶 Document PiP 原生小窗注入与通信
     ├── hooks/
     │   ├── useLocalStore.js          # 浏览器自动保存与多标签页合并
     │   ├── useFolderSync.js          # 文件夹授权与双向同步
+    │   ├── useTheme.js               # 深浅色设置
     │   ├── useDraft.js               # 编辑草稿，切换栏目不丢
     │   ├── useQuickNote.js           # 快记草稿与桌面小窗状态
     │   └── useMemos.js               # 核心状态中枢：统管闪念增删改查、筛选、复习计数与自动触发本地落盘
@@ -91,6 +93,7 @@ grum/
         ├── IncrementalList.jsx       # 长列表分批渲染
         ├── SyncSettings.jsx          # 同步间隔、确认上限与立即同步
         ├── SyncReviewDialog.jsx      # 改动过多时的确认框
+        ├── ThemeToggle.jsx           # 外观切换：跟随系统 / 浅色 / 深色
         ├── PendingToggle.jsx         # 待整理标记
         ├── AiGuidePanel.jsx          # AI 协作说明
         ├── editor/                   # 编辑区 DOM 渲染与排版工具栏

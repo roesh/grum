@@ -27,7 +27,7 @@ function TodoView({ memos, onToggleTodo, onOpenMemo }) {
 
   if (groups.length === 0) {
     return (
-      <div className="bg-white rounded-2xl border border-slate-200/70 p-10 text-center">
+      <div className="bg-surface rounded-2xl border border-slate-200/70 p-10 text-center">
         <ListTodo className="w-8 h-8 mx-auto text-emerald-600" />
         <div className="text-sm font-semibold text-slate-700 mt-2">没有未完成的待办</div>
         <p className="text-xs text-slate-400 mt-1">在闪念里行首输入 [] 加空格，就能添加待办</p>
@@ -38,7 +38,7 @@ function TodoView({ memos, onToggleTodo, onOpenMemo }) {
     <IncrementalList
       items={groups}
       renderItem={({ memo, todos }) => (
-        <section key={memo.id} className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-3.5 sm:p-4">
+        <section key={memo.id} className="bg-surface rounded-2xl border border-slate-200/80 shadow-sm p-3.5 sm:p-4">
           <div className="flex items-center justify-between text-xs text-slate-400 mb-2">
             <span className="font-mono">{formatTime(memo.createdAt)}</span>
             <button

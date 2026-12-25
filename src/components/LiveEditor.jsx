@@ -386,7 +386,7 @@ export default function LiveEditor({
               return (
                 <span
                   key={idx}
-                  className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-white text-emerald-800 border border-emerald-500 shadow-xs ring-2 ring-emerald-500/20"
+                  className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-surface text-emerald-800 border border-emerald-500 shadow-xs ring-2 ring-emerald-500/20"
                 >
                   <span className="text-emerald-500 font-semibold mr-0.5 select-none">#</span>
                   <input
@@ -447,7 +447,7 @@ export default function LiveEditor({
               <button
                 type="button"
                 onClick={() => onRemoveAttachment?.(att.id)}
-                className="absolute top-0.5 right-0.5 bg-slate-900/75 text-white rounded-full p-0.5 opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100 transition-opacity"
+                className="absolute top-0.5 right-0.5 bg-black/70 text-white rounded-full p-0.5 opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100 transition-opacity"
               >
                 <X className="w-3 h-3" />
               </button>
@@ -481,9 +481,9 @@ export default function LiveEditor({
             {showTagMenu && (
               <div
                 onMouseDown={(e) => e.stopPropagation()}
-                className="absolute left-0 bottom-9 z-30 w-56 bg-white rounded-xl shadow-lg border border-slate-200 p-2 space-y-1.5 animate-fade-in"
+                className="absolute left-0 bottom-9 z-30 w-56 bg-surface rounded-xl shadow-lg border border-slate-200 p-2 space-y-1.5 animate-fade-in"
               >
-                <div className="flex items-center gap-1.5 px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg focus-within:border-emerald-500 focus-within:bg-white">
+                <div className="flex items-center gap-1.5 px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg focus-within:border-emerald-500 focus-within:bg-surface">
                   <Hash className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                   <input
                     type="text"
@@ -583,7 +583,7 @@ export default function LiveEditor({
           disabled={!bodyValue.trim() && tags.length === 0 && (!attachments || attachments.length === 0)}
           className={`flex items-center gap-1.5 ${
             compact ? 'px-3 py-1' : 'px-4 py-1.5'
-          } rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-semibold transition-all shadow-sm`}
+          } rounded-xl bg-primary hover:bg-primary-hover disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-semibold transition-all shadow-sm`}
         >
           <span>{submitLabel}</span>
           <CornerDownLeft className="w-3.5 h-3.5" />
