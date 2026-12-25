@@ -4,6 +4,7 @@ import {
   CircleDot,
   FolderSync,
   Layers,
+  ListTodo,
   Sparkles,
   FolderOpen,
   PanelLeftClose,
@@ -25,6 +26,7 @@ export default function Sidebar({
   pendingOnly,
   setPendingOnly,
   pendingCount,
+  openTodoCount,
   connectedFolderName,
   sidebarCollapsed,
   setSidebarCollapsed,
@@ -149,79 +151,43 @@ export default function Sidebar({
       </div>
 
       <nav className="px-3 space-y-1">
-        <button
-          onClick={() => {
-            setActiveTab('stream');
-            setSelectedTag(null);
-            setSelectedDate(null);
-            setPendingOnly(false);
-            if (isMobile) setMobileDrawerOpen(false);
-          }}
-          className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-sm font-medium transition-colors ${
-            activeTab === 'stream' && !selectedTag && !pendingOnly
-              ? 'bg-emerald-600 text-white shadow-sm'
-              : 'text-slate-600 hover:bg-slate-100'
-          }`}
-        >
-          <span className="flex items-center gap-2.5">
-            <Layers className="w-4 h-4" />
-            全部闪念
-          </span>
-          <span className="text-xs opacity-80">{memosCount}</span>
-        </button>
-
-        <button
-          onClick={() => {
-            setPendingOnly(true);
-            setActiveTab('stream');
-            if (isMobile) setMobileDrawerOpen(false);
-          }}
-          className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-sm font-medium transition-colors ${
-            activeTab === 'stream' && pendingOnly
-              ? 'bg-emerald-600 text-white shadow-sm'
-              : 'text-slate-600 hover:bg-slate-100'
-          }`}
-        >
-          <span className="flex items-center gap-2.5">
-            <CircleDot className="w-4 h-4" />
-            待整理
-          </span>
-          <span className="text-xs opacity-80">{pendingCount}</span>
-        </button>
-
-        <button
-          onClick={() => {
-            setActiveTab('review');
-            if (isMobile) setMobileDrawerOpen(false);
-          }}
-          className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-sm font-medium transition-colors ${
-            activeTab === 'review'
-              ? 'bg-emerald-600 text-white shadow-sm'
-              : 'text-slate-600 hover:bg-slate-100'
-          }`}
-        >
-          <span className="flex items-center gap-2.5">
-            <Sparkles className="w-4 h-4" />
-            每日回顾
-          </span>
-        </button>
-
-        <button
-          onClick={() => {
-            setActiveTab('sync');
-            if (isMobile) setMobileDrawerOpen(false);
-          }}
-          className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-sm font-medium transition-colors ${
-            activeTab === 'sync'
-              ? 'bg-emerald-600 text-white shadow-sm'
-              : 'text-slate-600 hover:bg-slate-100'
-          }`}
-        >
-          <span className="flex items-center gap-2.5">
-            <FolderOpen className="w-4 h-4" />
-            本地文件与同步
-          </span>
-        </button>
+        {[
+          {
+            label: '全部闪念', icon: Layers, count: memosCount, tab: 'stream',
+            isActive: activeTab === 'stream' && !selectedTag && !pendingOnly,
+            reset: () => {
+              setSelectedTag(null);
+              setSelectedDate(null);
+              setPendingOnly(false);
+            }
+          },
+          {
+            label: '待整理', icon: CircleDot, count: pendingCount, tab: 'stream',
+            isActive: activeTab === 'stream' && pendingOnly,
+            reset: () => setPendingOnly(true)
+          },
+          { label: '待办', icon: ListTodo, count: openTodoCount, tab: 'todo', isActive: activeTab === 'todo' },
+          { label: '每日回顾', icon: Sparkles, tab: 'review', isActive: activeTab === 'review' },
+          { label: '本地文件与同步', icon: FolderOpen, tab: 'sync', isActive: activeTab === 'sync' }
+        ].map(({ label, icon: Icon, count, tab, isActive, reset }) => (
+          <button
+            key={label}
+            onClick={() => {
+              reset?.();
+              setActiveTab(tab);
+              if (isMobile) setMobileDrawerOpen(false);
+            }}
+            className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-sm font-medium transition-colors ${
+              isActive ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            <span className="flex items-center gap-2.5">
+              <Icon className="w-4 h-4" />
+              {label}
+            </span>
+            {count !== undefined && <span className="text-xs opacity-80">{count}</span>}
+          </button>
+        ))}
       </nav>
 
       <div className="px-4 pt-4 pb-2 flex items-center justify-between">

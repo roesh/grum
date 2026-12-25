@@ -1,10 +1,36 @@
+const FENCE_RE = /^\s*```/;
+
+// 逐行标出是否属于代码块（含首尾的 ```）；没有收尾的不算，避免吞掉后面的正文与标签
+export function getCodeFlags(lines) {
+  const flags = lines.map(() => false);
+  let open = -1;
+  lines.forEach((line, i) => {
+    if (!FENCE_RE.test(line)) return;
+    if (open === -1) open = i;
+    else if (/^\s*```\s*$/.test(line)) {
+      flags.fill(true, open, i + 1);
+      open = -1;
+    }
+  });
+  return flags;
+}
+
+// 等长遮住代码块，使其中的 # 不会被当成标签
+function maskCode(text) {
+  if (!text.includes('```')) return text;
+  const lines = text.split('\n');
+  const flags = getCodeFlags(lines);
+  return lines.map((line, i) => (flags[i] ? '\u0001'.repeat(line.length) : line)).join('\n');
+}
+
 // 从文本中提取所有 #标签（自动忽略 Markdown 标题如 `# 标题`）
 export function extractTags(text) {
   if (!text) return [];
+  const source = maskCode(text.replace(/\r\n?/g, '\n'));
   const regex = /(?:^|\s)#([^\s#.,!?;:"'()[\]{}]+)/g;
   const matches = [];
   let match;
-  while ((match = regex.exec(text)) !== null) {
+  while ((match = regex.exec(source)) !== null) {
     if (!matches.includes(match[1])) {
       matches.push(match[1]);
     }
@@ -17,8 +43,10 @@ export function stripTagsFromBody(text) {
   if (!text) return '';
   const tagRegex = /(^|\s)#([^\s#.,!?;:"'()[\]{}]+)/g;
   const lines = [];
-  text.replace(/\r\n?/g, '\n').split('\n').forEach((line) => {
-    const stripped = line.replace(tagRegex, '$1');
+  const source = text.replace(/\r\n?/g, '\n').split('\n');
+  const isCode = getCodeFlags(source);
+  source.forEach((line, i) => {
+    const stripped = isCode[i] ? line : line.replace(tagRegex, '$1');
     if (stripped === line) {
       lines.push(line.trimEnd());
       return;
@@ -33,12 +61,13 @@ export function stripTagsFromBody(text) {
 // 编辑时抽离光标之前已用空格/换行确认的 #标签；没有可抽离的标签时返回 null
 export function extractCompletedTags(text, cursor) {
   const regex = /(^|\s)#([^\s#.,!?;:"'()[\]{}]+)(?=\s)/g;
+  const source = maskCode(text);
   const tags = [];
   let body = '';
   let last = 0;
   let nextCursor = cursor;
   let match;
-  while ((match = regex.exec(text)) !== null) {
+  while ((match = regex.exec(source)) !== null) {
     const start = match.index + match[1].length;
     const tagEnd = start + 1 + match[2].length;
     if (cursor <= tagEnd) break;
@@ -52,8 +81,21 @@ export function extractCompletedTags(text, cursor) {
   return { body: body + text.slice(last), tags, cursor: Math.max(0, nextCursor) };
 }
 
-const INLINE_TOKEN_RE =
-  /(\*{3}[^*\n]+\*{3}|\*{2}[^*\n]+\*{2}|==[^=\n]+==|~~[^~\n]+~~|`[^`\n]+`|\*[^*\s\n](?:[^*\n]*[^*\s\n])?\*)/g;
+const URL_BODY = "https?:\\/\\/[^\\s<>\"'`，。；：！？、（）【】《》]*[^\\s<>\"'`.,;:!?)\\]，。；：！？、（）【】《》*=~]";
+const LINK_RE = /^\[([^\]\n]+)\]\(((?:https?:\/\/|mailto:)[^\s()]*(?:\([^\s()]*\)[^\s()]*)*)\)$/;
+const INLINE_TOKEN_RE = new RegExp(
+  [
+    '(`[^`\\n]+`',
+    '\\[[^\\]\\n]+\\]\\((?:https?:\\/\\/|mailto:)[^\\s()]*(?:\\([^\\s()]*\\)[^\\s()]*)*\\)',
+    URL_BODY,
+    '\\*{3}[^*\\n]+\\*{3}',
+    '\\*{2}[^*\\n]+\\*{2}',
+    '==[^=\\n]+==',
+    '~~[^~\\n]+~~',
+    '\\*[^*\\s\\n](?:[^*\\n]*[^*\\s\\n])?\\*)'
+  ].join('|'),
+  'g'
+);
 const INLINE_MARKERS = [
   ['***', 'boldItalic'],
   ['**', 'bold'],
@@ -70,6 +112,9 @@ export function tokenizeInlineMarkdown(line) {
     const hit = INLINE_MARKERS.find(
       ([mk]) => part.length > mk.length * 2 && part.startsWith(mk) && part.endsWith(mk)
     );
+    const link = LINK_RE.exec(part);
+    if (link) return { type: 'link', marker: '', content: part, label: link[1], href: link[2] };
+    if (/^https?:\/\/\S+$/.test(part)) return { type: 'link', marker: '', content: part, label: '', href: part };
     if (!hit) return { type: 'text', marker: '', content: part };
     return { type: hit[1], marker: hit[0], content: part.slice(hit[0].length, -hit[0].length) };
   });
@@ -97,6 +142,40 @@ export function parseMarkdownLine(line) {
   const quote = /^(\s*)(>\s?)(.*)$/.exec(line);
   if (quote) return { kind: 'quote', indent: quote[1], marker: quote[2], content: quote[3] };
   return { kind: 'paragraph', indent: '', marker: '', content: line };
+}
+
+const TABLE_RULE_RE = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
+const splitCells = (line) =>
+  line.trim().replace(/^\||\|$/g, '').split('|').map((cell) => cell.trim());
+
+// 解析整段正文：在逐行解析之上识别跨行的代码块与表格，每项都带原始行 raw
+export function parseMarkdownLines(text) {
+  const lines = text.split('\n');
+  const isCode = getCodeFlags(lines);
+  const isRule = (i) => i < lines.length && !isCode[i] && lines[i].includes('|') && TABLE_RULE_RE.test(lines[i]);
+  let inCode = false;
+  let aligns = null;
+  return lines.map((raw, i) => {
+    const base = { raw, indent: '', marker: '', content: raw };
+    if (isCode[i]) {
+      aligns = null;
+      if (!FENCE_RE.test(raw)) return { ...base, kind: 'code' };
+      inCode = !inCode;
+      return { ...base, kind: 'fence', isOpen: inCode };
+    }
+    if (aligns && raw.includes('|')) {
+      if (isRule(i)) return { ...base, kind: 'table', role: 'rule', aligns };
+      return { ...base, kind: 'table', role: 'row', cells: splitCells(raw), aligns };
+    }
+    aligns = null;
+    if (raw.includes('|') && !isRule(i) && isRule(i + 1)) {
+      aligns = splitCells(lines[i + 1]).map((c) =>
+        c.endsWith(':') ? (c.startsWith(':') ? 'center' : 'right') : 'left'
+      );
+      return { ...base, kind: 'table', role: 'header', cells: splitCells(raw), aligns };
+    }
+    return { ...parseMarkdownLine(raw), raw };
+  });
 }
 
 // 解析拖入的网页文字：拆分正文与标签、提取链接，并在无标签时推荐分类

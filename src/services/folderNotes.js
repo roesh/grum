@@ -11,6 +11,9 @@ const APP_DIR = '.grum';
 const REVIEWS_FILE = 'reviews.json';
 const SETTLE_MS = 1500;
 
+// 本次打开期间删除的笔记的位置与自定义属性，撤销删除时按原样写回
+const removedNotes = new Map();
+
 export async function saveDirectoryHandle(handle) {
   await updateStoredValue(HANDLE_KEY, () => handle).catch(() => {});
 }
@@ -143,13 +146,15 @@ async function writeNote(dirHandle, notesDir, memo, entry, previous, isTaken) {
   const files = (memo.attachments || []).filter((a) => a.file || a.url?.startsWith('data:'));
   for (const att of files) {
     const name = getAttachmentFile(att);
-    if (att.file || previous?.files?.includes(name)) continue;
+    if (previous?.files?.includes(name)) continue;
     const dir = await dirHandle.getDirectoryHandle(ATTACHMENTS_DIR, { create: true });
+    if (att.file && (await orNull(dir.getFileHandle(name)))) continue;
     await writeFile(dir, name, await (await fetch(att.url)).blob());
   }
-  const path = entry?.path || getNotePath(memo, isTaken);
+  const removed = entry ? null : removedNotes.get(memo.id);
+  const path = entry?.path || (removed && !isTaken(removed.path) ? removed.path : getNotePath(memo, isTaken));
   let { dir, name } = entry || {};
-  let extra = [];
+  let extra = removed?.extra || [];
   if (entry) {
     extra = parseNote((await readTextFile(dir, name)) || '').extra;
   } else {
@@ -189,7 +194,11 @@ export async function writeFolder(dirHandle, memos, { entries, reviews }, state,
     if (memoIds.has(id)) continue;
     if (entry.held || !(await isUntouched(entry))) {
       if (state[id]) next[id] = state[id];
-    } else await entry.dir.removeEntry(entry.name);
+    } else {
+      const { extra } = parseNote((await readTextFile(entry.dir, entry.name)) || '');
+      removedNotes.set(id, { path: entry.path, extra });
+      await entry.dir.removeEntry(entry.name);
+    }
   }
 
   // 清理应用写入过、但已没有任何闪念使用的图片

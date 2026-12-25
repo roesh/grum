@@ -6,12 +6,14 @@ import {
   applyEnter,
   cycleHeading,
   expandTodoShortcut,
+  indentLines,
   replaceRange,
   toggleBlock,
   toggleTodoAt,
   toggleWrap
 } from '../utils/markdownEditing.js';
 import { readEditableState, renderMarkdownToDOM, restoreSelection } from './editor/editableDom.js';
+import { readImageAttachments } from './editor/imageFiles.js';
 import FormatToolbar from './editor/FormatToolbar.jsx';
 
 const HISTORY_LIMIT = 50;
@@ -151,8 +153,14 @@ export default function LiveEditor({
     applyEdit(edit, { detectTags: false });
   };
 
-  // 点击待办方框直接勾选，不移动光标
-  const handleTodoClick = (e) => {
+  // 点击待办方框直接勾选，不移动光标；按住 Ctrl 或 ⌘ 点击链接时打开
+  const handleEditorMouseDown = (e) => {
+    const href = (e.ctrlKey || e.metaKey) && e.target.closest?.('[data-href]')?.dataset.href;
+    if (href) {
+      e.preventDefault();
+      window.open(href, '_blank', 'noopener,noreferrer');
+      return;
+    }
     const box = e.target.closest?.('.md-todo');
     if (!box) return;
     e.preventDefault();
@@ -194,8 +202,15 @@ export default function LiveEditor({
       shortcuts[key]();
       return;
     }
-    if (key !== 'enter' && key !== 'backspace') return;
+    if (!['enter', 'backspace', 'tab'].includes(key)) return;
     const { start, end } = getSelection();
+    if (key === 'tab') {
+      const edit = indentLines(bodyValue, start, end, e.shiftKey);
+      if (!edit) return;
+      e.preventDefault();
+      applyEdit(edit, { detectTags: false });
+      return;
+    }
     if (key === 'backspace') {
       const edit = applyBackspace(bodyValue, start, end);
       if (!edit) return;
@@ -205,18 +220,36 @@ export default function LiveEditor({
     }
     e.preventDefault();
     // 行尾的 #标签 按回车只确认标签，不额外换行
-    const confirmed = start === end ? extractCompletedTags(`${bodyValue.slice(0, start)} `, start + 1) : null;
+    const confirmed = start === end ? extractCompletedTags(replaceRange(bodyValue, start, start, ' ').value, start + 1) : null;
     const endsWithTag = confirmed && /(^|\s)#[^\s#]+$/.test(bodyValue.slice(0, start));
     if (endsWithTag) applyEdit(replaceRange(bodyValue, start, start, ' '));
     else applyEdit(e.shiftKey ? replaceRange(bodyValue, start, end, '\n') : applyEnter(bodyValue, start, end));
   };
 
+  const addImages = async (files) => {
+    const images = await readImageAttachments(files).catch(() => []);
+    images.forEach((image) => onAddAttachment?.(image));
+  };
+
+  // 粘贴图片时存为附件；选中文字后粘贴网址，自动变成链接
   const handlePaste = (e) => {
     const text = normalizeText(e.clipboardData.getData('text/plain'));
     e.preventDefault();
-    if (!text) return;
+    if (!text) {
+      addImages(e.clipboardData.files);
+      return;
+    }
     const { start, end } = getSelection();
-    applyEdit(replaceRange(bodyValue, start, end, text));
+    const selected = bodyValue.slice(start, end);
+    const isLink = /^https?:\/\/\S+$/.test(text.trim()) && selected.trim() && !/[\n[\]]|^https?:/.test(selected);
+    applyEdit(replaceRange(bodyValue, start, end, isLink ? `[${selected}](${text.trim()})` : text));
+  };
+
+  const handleDrop = (e) => {
+    if (e.dataTransfer.files.length === 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    addImages(e.dataTransfer.files);
   };
 
   const commitTagEdit = () => {
@@ -268,21 +301,10 @@ export default function LiveEditor({
     onTagsChange?.(tags.filter((t) => t !== tagToRemove));
   };
 
-  const handleFileChange = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      if (typeof ev.target?.result === 'string') {
-        onAddAttachment?.({
-          id: 'att-' + Date.now(),
-          name: file.name,
-          url: ev.target.result
-        });
-      }
-    };
-    reader.readAsDataURL(file);
-    e.target.value = '';
+  const handleFileChange = async (e) => {
+    const input = e.target;
+    await addImages(input.files);
+    input.value = '';
   };
 
   const popularTags =
@@ -346,8 +368,9 @@ export default function LiveEditor({
             syncFromDOM();
           }}
           onKeyDown={handleKeyDown}
-          onMouseDown={handleTodoClick}
+          onMouseDown={handleEditorMouseDown}
           onPaste={handlePaste}
+          onDrop={handleDrop}
           className={`md-live-editor w-full p-1 text-sm leading-relaxed text-slate-800 overflow-y-auto ${
             fill ? 'absolute inset-0' : 'relative'
           }`}
@@ -424,7 +447,7 @@ export default function LiveEditor({
               <button
                 type="button"
                 onClick={() => onRemoveAttachment?.(att.id)}
-                className="absolute top-0.5 right-0.5 bg-slate-900/75 text-white rounded-full p-0.5 opacity-0 group-hover:opacity-100 transition-opacity"
+                className="absolute top-0.5 right-0.5 bg-slate-900/75 text-white rounded-full p-0.5 opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100 transition-opacity"
               >
                 <X className="w-3 h-3" />
               </button>
@@ -518,13 +541,14 @@ export default function LiveEditor({
             ref={imageInputRef}
             type="file"
             accept="image/*"
+            multiple
             onChange={handleFileChange}
             className="hidden"
           />
           <button
             type="button"
             onClick={() => imageInputRef.current?.click()}
-            title="上传图片附件"
+            title="添加图片（也可以直接粘贴截图）"
             className="p-1.5 rounded-lg hover:bg-slate-100 hover:text-slate-800 transition-colors"
           >
             <ImageIcon className="w-4 h-4" />

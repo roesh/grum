@@ -7,7 +7,7 @@ import {
   buildTagTree,
   getSimpleDateKey
 } from '../utils/markdownParser.js';
-import { toggleTodoAt } from '../utils/markdownEditing.js';
+import { getTodos, toggleTodoAt } from '../utils/markdownEditing.js';
 import { useFolderSync } from './useFolderSync.js';
 import { useLocalStore } from './useLocalStore.js';
 
@@ -103,6 +103,10 @@ export function useMemos(showToast) {
       });
   }, [memos, selectedTag, selectedDate, searchQuery, pendingOnly]);
   const pendingCount = useMemo(() => memos.filter((m) => m.pending).length, [memos]);
+  const openTodoCount = useMemo(
+    () => memos.reduce((sum, m) => sum + getTodos(m.content).filter((t) => !t.checked).length, 0),
+    [memos]
+  );
 
   const updateMemo = (id, patch) => {
     commit((list) => list.map((m) => (m.id === id ? { ...m, ...patch(m) } : m)));
@@ -138,9 +142,16 @@ export function useMemos(showToast) {
   };
 
   const deleteMemo = async (id) => {
+    const removed = memosRef.current.find((m) => m.id === id);
+    if (!removed) return;
     commit((list) => list.filter((m) => m.id !== id));
+    const undo = () => {
+      commit((list) => (list.some((m) => m.id === id) ? list : [removed, ...list]));
+      requestSync();
+      showToast?.('已恢复');
+    };
+    showToast?.('闪念已删除', 'success', { label: '撤销', onClick: undo });
     await requestSync();
-    showToast?.('闪念已删除');
   };
 
   const togglePinMemo = (id) => updateMemo(id, (m) => ({ pinned: !m.pinned }));
@@ -149,11 +160,11 @@ export function useMemos(showToast) {
 
   const toggleTodo = (id, index) => updateMemo(id, (m) => ({ content: toggleTodoAt(m.content, index) }));
 
-  const saveEditMemo = async (id, editingBody, editingTags) => {
+  const saveEditMemo = async (id, editingBody, editingTags, attachments) => {
     const mergedTags = Array.from(new Set([...editingTags, ...extractTags(editingBody)]));
     const content = combineBodyAndTags(stripTagsFromBody(editingBody), mergedTags);
-    if (!content.trim()) return false;
-    await updateMemo(id, () => ({ content }));
+    if (!content.trim() && attachments.length === 0) return false;
+    await updateMemo(id, () => ({ content, attachments }));
     showToast?.('修改已保存');
     return true;
   };
@@ -186,6 +197,7 @@ export function useMemos(showToast) {
     pendingOnly,
     setPendingOnly,
     pendingCount,
+    openTodoCount,
     dirHandle,
     savedHandlePending,
     connectedFolderName,

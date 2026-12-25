@@ -16,19 +16,20 @@ import Sidebar from './components/Sidebar.jsx';
 import FloatingWidget from './components/FloatingWidget.jsx';
 import StreamView from './components/views/StreamView.jsx';
 import ReviewView from './components/views/ReviewView.jsx';
+import TodoView from './components/views/TodoView.jsx';
 import SyncView from './components/views/SyncView.jsx';
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState('stream'); // 'stream' | 'review' | 'sync'
+  const [activeTab, setActiveTab] = useState('stream'); // 'stream' | 'todo' | 'review' | 'sync'
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
 
   const [toast, setToast] = useState(null);
-  const showToast = (msg, type = 'success') => {
-    setToast({ msg, type });
-    setTimeout(() => {
-      setToast((prev) => (prev?.msg === msg ? null : prev));
-    }, 3200);
+  // action 为可选的操作按钮 { label, onClick }，带按钮的提示停留更久
+  const showToast = (msg, type = 'success', action = null) => {
+    const next = { msg, type, action };
+    setToast(next);
+    setTimeout(() => setToast((prev) => (prev === next ? null : prev)), action ? 8000 : 3200);
   };
 
   const {
@@ -46,6 +47,7 @@ export default function App() {
     pendingOnly,
     setPendingOnly,
     pendingCount,
+    openTodoCount,
     savedHandlePending,
     connectedFolderName,
     lastSyncTime,
@@ -62,6 +64,16 @@ export default function App() {
     importMemosList
   } = useMemos(showToast);
 
+  // 清除筛选后回到时间流，并滚动到指定闪念
+  const openMemo = (id) => {
+    setSelectedTag(null);
+    setSelectedDate(null);
+    setSearchQuery('');
+    setPendingOnly(false);
+    setActiveTab('stream');
+    setTimeout(() => document.getElementById(`card-${id}`)?.scrollIntoView({ block: 'center' }), 50);
+  };
+
   const quickNote = useQuickNote({ onAddMemo: addMemo, showToast });
 
   return (
@@ -70,6 +82,15 @@ export default function App() {
         <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-4 py-2.5 rounded-xl shadow-lg bg-slate-900 text-white text-sm font-medium animate-fade-in max-w-[90vw]">
           <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
           <span className="truncate">{toast.msg}</span>
+          {toast.action && (
+            <button
+              type="button"
+              onClick={toast.action.onClick}
+              className="shrink-0 ml-2 px-2 py-0.5 rounded-lg text-emerald-300 hover:bg-white/10 font-semibold"
+            >
+              {toast.action.label}
+            </button>
+          )}
         </div>
       )}
 
@@ -88,6 +109,7 @@ export default function App() {
         pendingOnly={pendingOnly}
         setPendingOnly={setPendingOnly}
         pendingCount={pendingCount}
+        openTodoCount={openTodoCount}
         connectedFolderName={connectedFolderName}
         sidebarCollapsed={sidebarCollapsed}
         setSidebarCollapsed={setSidebarCollapsed}
@@ -163,6 +185,10 @@ export default function App() {
               onSaveEdit={saveEditMemo}
               onToggleTodo={toggleTodo}
             />
+          )}
+
+          {activeTab === 'todo' && (
+            <TodoView memos={memos} onToggleTodo={toggleTodo} onOpenMemo={openMemo} />
           )}
 
           {activeTab === 'review' && (

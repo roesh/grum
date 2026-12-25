@@ -1,4 +1,4 @@
-import { parseMarkdownLine, tokenizeInlineMarkdown } from '../../utils/markdownParser.js';
+import { parseMarkdownLines, tokenizeInlineMarkdown } from '../../utils/markdownParser.js';
 
 // contentEditable 编辑区的 DOM 渲染、文本读取与光标换算。
 // 一律使用节点所属的 document，使编辑器在桌面小窗 (PiP) 中同样可用。
@@ -21,6 +21,7 @@ export const INLINE_STYLES = {
   italic: { tag: 'em', className: 'italic' }
 };
 
+export const LINK_CLASS = 'text-emerald-600 underline decoration-emerald-300 underline-offset-2';
 export const TODO_DONE_CLASS = 'text-slate-400 line-through decoration-slate-300';
 const LINE_CLASS = 'leading-relaxed break-words';
 const BLOCK_STYLES = {
@@ -32,6 +33,12 @@ const BLOCK_STYLES = {
   ol: { line: LINE_CLASS, marker: 'text-emerald-600 font-semibold tabular-nums' },
   todo: { line: LINE_CLASS, marker: 'md-todo' },
   hr: { line: 'text-center text-xs text-slate-300 tracking-widest border-b border-slate-200 my-1 leading-tight' }
+};
+const CODE_LINE = 'font-mono text-[12.5px] leading-relaxed bg-slate-100 text-slate-700 px-2 break-words';
+const RAW_LINES = {
+  fence: `${CODE_LINE} text-slate-400`,
+  code: CODE_LINE,
+  table: 'font-mono text-[12.5px] leading-relaxed text-slate-700 break-words'
 };
 const MUTED_MARKER = 'text-slate-300 font-normal not-italic';
 
@@ -48,10 +55,23 @@ function appendInline(doc, parent, content) {
       parent.appendChild(doc.createTextNode(tok.content));
       return;
     }
+    if (tok.type === 'link') {
+      const link = createEl(doc, 'span', LINK_CLASS, tok.label || tok.href);
+      link.dataset.href = tok.href;
+      link.title = '按住 Ctrl 或 ⌘ 点击打开';
+      if (!tok.label) parent.append(link);
+      else {
+        const tail = tok.content.slice(tok.label.length + 1);
+        parent.append(createEl(doc, 'span', MUTED_MARKER, '['), link, createEl(doc, 'span', MUTED_MARKER, tail));
+      }
+      return;
+    }
     const { tag, className } = INLINE_STYLES[tok.type];
+    const styled = createEl(doc, tag, className, tok.type === 'code' ? tok.content : '');
+    if (tok.type !== 'code') appendInline(doc, styled, tok.content);
     parent.append(
       createEl(doc, 'span', MUTED_MARKER, tok.marker),
-      createEl(doc, tag, className, tok.content),
+      styled,
       createEl(doc, 'span', MUTED_MARKER, tok.marker)
     );
   });
@@ -60,17 +80,22 @@ function appendInline(doc, parent, content) {
 export function renderMarkdownToDOM(root, value) {
   const doc = root.ownerDocument;
   const frag = doc.createDocumentFragment();
-  value.split('\n').forEach((line) => {
+  parseMarkdownLines(value).forEach((parsed) => {
+    const line = parsed.raw;
     const lineEl = createEl(doc, 'div', LINE_CLASS);
     lineEl.setAttribute('data-md-line', '1');
     frag.appendChild(lineEl);
+    if (RAW_LINES[parsed.kind]) lineEl.className = RAW_LINES[parsed.kind];
     if (line === '') {
       const br = doc.createElement('br');
       br.setAttribute('data-md-empty', 'true');
       lineEl.appendChild(br);
       return;
     }
-    const parsed = parseMarkdownLine(line);
+    if (RAW_LINES[parsed.kind]) {
+      lineEl.textContent = line;
+      return;
+    }
     if (parsed.kind === 'heading') {
       lineEl.className = HEADING_CLASSES[parsed.level];
       const markerSize = parsed.level === 3 ? 'text-xs' : 'text-sm';

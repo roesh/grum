@@ -32,6 +32,7 @@ export default function StreamView({
   const [editingMemoId, setEditingMemoId] = useState(null);
   const [editingBody, setEditingBody] = useState('');
   const [editingTags, setEditingTags] = useState([]);
+  const [editingAttachments, setEditingAttachments] = useState([]);
 
   const isFiltering = Boolean(selectedTag || selectedDate || searchQuery || pendingOnly);
 
@@ -146,6 +147,7 @@ export default function StreamView({
             return (
               <div
                 key={memo.id}
+                id={`card-${memo.id}`}
                 className={`group bg-white rounded-2xl border transition-all p-3.5 sm:p-4 ${memo.pinned
                     ? 'border-emerald-300 bg-emerald-50/10 shadow-sm'
                     : 'border-slate-200/80 hover:border-slate-300 shadow-sm'
@@ -184,6 +186,7 @@ export default function StreamView({
                         setEditingMemoId(memo.id);
                         setEditingBody(stripTagsFromBody(memo.content));
                         setEditingTags(extractTags(memo.content));
+                        setEditingAttachments(memo.attachments || []);
                       }}
                       title="编辑"
                       className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-700"
@@ -208,8 +211,11 @@ export default function StreamView({
                       tags={editingTags}
                       onTagsChange={setEditingTags}
                       allTags={allUniqueTags}
+                      attachments={editingAttachments}
+                      onAddAttachment={(att) => setEditingAttachments((prev) => [...prev, att])}
+                      onRemoveAttachment={(id) => setEditingAttachments((prev) => prev.filter((a) => a.id !== id))}
                       onSubmit={async () => {
-                        const ok = await onSaveEdit(memo.id, editingBody, editingTags);
+                        const ok = await onSaveEdit(memo.id, editingBody, editingTags, editingAttachments);
                         if (ok) setEditingMemoId(null);
                       }}
                       submitLabel="保存修改"

@@ -18,7 +18,7 @@ const BUTTONS = [
   { key: 'highlight', title: '高亮 (==)', icon: Highlighter, wrap: '==', tone: 'text-amber-600' },
   { key: 'italic', title: '斜体 (*)', icon: Italic, wrap: '*' },
   { key: 'strike', title: '删除线 (~~)', icon: Strikethrough, wrap: '~~' },
-  { key: 'code', title: '行内代码 (`)', icon: Code, wrap: '`', tone: 'text-emerald-600' },
+  { key: 'code', title: '代码 (`)，选中多行时为代码块', icon: Code, wrap: '`', tone: 'text-emerald-600' },
   { key: 'heading', title: '标题（点击切换一级、二级、三级）', icon: Heading, divider: true },
   { key: 'quote', title: '引用 (> )', icon: Quote },
   { key: 'ul', title: '无序列表 (- )', icon: List },
