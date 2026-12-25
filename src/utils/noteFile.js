@@ -135,6 +135,28 @@ export function noteToMemo(note, { id, createdAt, attachments = [] }) {
   };
 }
 
+// 外部备份中的条目：补齐缺少的字段，无法识别的返回 null，避免坏数据让页面打不开
+export function normalizeMemo(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const content = typeof raw.content === 'string' ? raw.content : '';
+  const attachments = Array.isArray(raw.attachments) ? raw.attachments.filter((a) => a?.id && typeof a.url === 'string') : [];
+  if (!content.trim() && attachments.length === 0) return null;
+  const created = new Date(raw.createdAt || NaN);
+  return {
+    ...raw,
+    id: String(raw.id || `memo-${hashText(`${raw.createdAt}|${content}`)}`),
+    content,
+    createdAt: Number.isNaN(created.getTime()) ? new Date().toISOString() : created.toISOString(),
+    pinned: Boolean(raw.pinned),
+    starred: Boolean(raw.starred),
+    pending: Boolean(raw.pending),
+    reviewCount: Number(raw.reviewCount) || 0,
+    lastReviewedAt: raw.lastReviewedAt || null,
+    sourceUrl: typeof raw.sourceUrl === 'string' ? raw.sourceUrl : '',
+    attachments
+  };
+}
+
 export function getReviewData(memos) {
   const reviewed = memos.filter((m) => m.reviewCount > 0).sort((a, b) => (a.id < b.id ? -1 : 1));
   return Object.fromEntries(reviewed.map((m) => [m.id, { count: m.reviewCount, last: m.lastReviewedAt }]));

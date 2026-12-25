@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Sparkles, Shuffle } from 'lucide-react';
-import FormattedMarkdown from '../FormattedMarkdown.jsx';
+import IncrementalList from '../IncrementalList.jsx';
+import MemoContent from '../MemoContent.jsx';
 import PendingToggle from '../PendingToggle.jsx';
 import { extractTags, formatTime } from '../../utils/markdownParser.js';
 
-export default function ReviewView({
+function ReviewView({
   memos,
   tagTree,
   selectedTag,
@@ -41,29 +42,10 @@ export default function ReviewView({
     }
   }, [memos]);
 
-  const renderBottomTagBar = (content) => {
-    const tags = extractTags(content);
-    if (tags.length === 0) return null;
-    return (
-      <div className="mt-3 pt-2.5 border-t border-slate-100/90 flex items-center gap-1.5 flex-wrap">
-        {tags.map((tagValue) => (
-          <button
-            key={tagValue}
-            type="button"
-            onClick={() => onSelectTagFilter(tagValue)}
-            className={`inline-flex items-center gap-0.5 px-2.5 py-0.5 rounded-full text-xs font-medium transition-colors ${
-              selectedTag === tagValue
-                ? 'bg-emerald-600 text-white'
-                : 'bg-emerald-50/90 text-emerald-700 hover:bg-emerald-100/80'
-            }`}
-          >
-            <span className="opacity-60">#</span>
-            <span>{tagValue}</span>
-          </button>
-        ))}
-      </div>
-    );
-  };
+  const deckMemo = reviewDeckMemos[deckIndex % reviewDeckMemos.length];
+  const renderContent = (memo) => (
+    <MemoContent memo={memo} selectedTag={selectedTag} onSelectTag={onSelectTagFilter} onToggleTodo={onToggleTodo} />
+  );
 
   return (
     <div className="space-y-6">
@@ -185,22 +167,14 @@ export default function ReviewView({
                       卡片 {(deckIndex % reviewDeckMemos.length) + 1} / {reviewDeckMemos.length}
                     </span>
                     <span className="flex items-center gap-1">
-                      {formatTime(reviewDeckMemos[deckIndex % reviewDeckMemos.length].createdAt)}
+                      {formatTime(deckMemo.createdAt)}
                       <PendingToggle
-                        pending={reviewDeckMemos[deckIndex % reviewDeckMemos.length].pending}
-                        onToggle={() =>
-                          onTogglePending(reviewDeckMemos[deckIndex % reviewDeckMemos.length].id)
-                        }
+                        pending={deckMemo.pending}
+                        onToggle={() => onTogglePending(deckMemo.id)}
                       />
                     </span>
                   </div>
-                  <FormattedMarkdown
-                    text={reviewDeckMemos[deckIndex % reviewDeckMemos.length].content}
-                    onToggleTodo={(i) =>
-                      onToggleTodo(reviewDeckMemos[deckIndex % reviewDeckMemos.length].id, i)
-                    }
-                  />
-                  {renderBottomTagBar(reviewDeckMemos[deckIndex % reviewDeckMemos.length].content)}
+                  {renderContent(deckMemo)}
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-3 pt-6 mt-6 border-t border-slate-200/70">
@@ -218,8 +192,7 @@ export default function ReviewView({
                   <div className="flex items-center gap-2">
                     <button
                       onClick={() => {
-                        const current = reviewDeckMemos[deckIndex % reviewDeckMemos.length];
-                        onMarkReviewed(current.id, 'star');
+                        onMarkReviewed(deckMemo.id, 'star');
                         setDeckIndex((prev) => (prev + 1) % reviewDeckMemos.length);
                         showToast?.('已加入星标');
                       }}
@@ -229,8 +202,7 @@ export default function ReviewView({
                     </button>
                     <button
                       onClick={() => {
-                        const current = reviewDeckMemos[deckIndex % reviewDeckMemos.length];
-                        onMarkReviewed(current.id, 'familiar');
+                        onMarkReviewed(deckMemo.id, 'familiar');
                         setDeckIndex((prev) => (prev + 1) % reviewDeckMemos.length);
                       }}
                       className="px-4 sm:px-5 py-2 rounded-xl text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm"
@@ -265,8 +237,7 @@ export default function ReviewView({
                     {formatTime(m.createdAt)}
                     <PendingToggle pending={m.pending} onToggle={() => onTogglePending(m.id)} />
                   </div>
-                  <FormattedMarkdown text={m.content} onToggleTodo={(i) => onToggleTodo(m.id, i)} />
-                  {renderBottomTagBar(m.content)}
+                  {renderContent(m)}
                 </div>
               ))}
             </div>
@@ -276,33 +247,37 @@ export default function ReviewView({
         {reviewMode === 'time' && (
           <div className="space-y-3 pt-2 border-t border-slate-100">
             <div className="text-xs text-slate-500">按时间跨度聚合的历史闪念：</div>
-            {memos.map((m) => {
-              const diffDays = Math.floor(
-                (Date.now() - new Date(m.createdAt).getTime()) / (1000 * 60 * 60 * 24)
-              );
-              const badge =
-                diffDays === 0 ? '今天' : diffDays === 1 ? '昨天' : `${diffDays} 天前`;
-              return (
-                <div key={m.id} className="p-4 rounded-xl bg-slate-50 border border-slate-200/80">
-                  <div className="flex items-center justify-between mb-1.5">
-                    <span className="text-[11px] font-mono text-slate-400">
-                      {formatTime(m.createdAt)}
-                    </span>
-                    <span className="flex items-center gap-1.5">
-                      <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">
-                        {badge}
+            <IncrementalList
+              items={memos}
+              renderItem={(m) => {
+                const diffDays = Math.floor(
+                  (Date.now() - new Date(m.createdAt).getTime()) / (1000 * 60 * 60 * 24)
+                );
+                const badge =
+                  diffDays === 0 ? '今天' : diffDays === 1 ? '昨天' : `${diffDays} 天前`;
+                return (
+                  <div key={m.id} className="p-4 rounded-xl bg-slate-50 border border-slate-200/80">
+                    <div className="flex items-center justify-between mb-1.5">
+                      <span className="text-[11px] font-mono text-slate-400">
+                        {formatTime(m.createdAt)}
                       </span>
-                      <PendingToggle pending={m.pending} onToggle={() => onTogglePending(m.id)} />
-                    </span>
+                      <span className="flex items-center gap-1.5">
+                        <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                          {badge}
+                        </span>
+                        <PendingToggle pending={m.pending} onToggle={() => onTogglePending(m.id)} />
+                      </span>
+                    </div>
+                    {renderContent(m)}
                   </div>
-                  <FormattedMarkdown text={m.content} onToggleTodo={(i) => onToggleTodo(m.id, i)} />
-                  {renderBottomTagBar(m.content)}
-                </div>
-              );
-            })}
+                );
+              }}
+            />
           </div>
         )}
       </div>
     </div>
   );
 }
+
+export default React.memo(ReviewView);

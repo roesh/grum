@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import GrumMascot from './GrumMascot.jsx';
 
-export default function Sidebar({
+function Sidebar({
   memosCount,
   uniqueTagsCount,
   heatmapDays,
@@ -280,3 +280,5 @@ export default function Sidebar({
     </>
   );
 }
+
+export default React.memo(Sidebar);

@@ -5,7 +5,8 @@ import {
   isPiPSupported,
   keepPiPMinHeight,
   openNativePiPWindow,
-  resizePiPWindow
+  resizePiPWindow,
+  watchPiPReopen
 } from '../services/pipService.js';
 
 const EMPTY_DRAFT = { body: '', tags: [], sourceUrl: '', attachments: [] };
@@ -26,7 +27,8 @@ export function useQuickNote({ onAddMemo, showToast }) {
   const extraHeight =
     (draft.sourceUrl ? 34 : 0) + (draft.tags.length ? 38 : 0) + (draft.attachments.length ? 76 : 0);
   useEffect(() => {
-    if (!pipWindow || !expanded) return undefined;
+    if (!pipWindow) return undefined;
+    if (!expanded) return watchPiPReopen(pipWindow, () => setExpanded(true));
     return keepPiPMinHeight(pipWindow, PIP_SIZE.expanded + extraHeight, () => setExpanded(false));
   }, [pipWindow, expanded, extraHeight]);
 
@@ -64,8 +66,7 @@ export function useQuickNote({ onAddMemo, showToast }) {
     setPanelOpen(false);
     if (!pipWindow || !expanded) return;
     expandedHeightRef.current = Math.max(PIP_SIZE.expanded, pipWindow.innerHeight - extraHeight);
-    resizePiPWindow(pipWindow, PIP_SIZE.compact);
-    setExpanded(false);
+    if (resizePiPWindow(pipWindow, PIP_SIZE.compact)) setExpanded(false);
   };
 
   // 收下拖入的文字；已有草稿时追加在后面，不覆盖

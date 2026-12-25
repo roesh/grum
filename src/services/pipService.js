@@ -1,6 +1,7 @@
 // 跨网页置顶 Document Picture-in-Picture (PiP) 原生小窗管理服务（窗口内容由 React 组件渲染）
-// expanded 是展开后的默认高度，也是最小高度；低于 usable 时编辑器放不下，改为单行显示
-export const PIP_SIZE = { width: 320, compact: 66, expanded: 240, usable: 150 };
+// expanded 是展开后的默认高度，也是最小高度；低于 usable 时编辑器放不下，改为单行显示；
+// 单行状态被拉高到 reopen 时自动展开，两个值留出间隔，避免在边界来回切换
+export const PIP_SIZE = { width: 320, compact: 66, expanded: 240, usable: 150, reopen: 170 };
 
 export function isPiPSupported() {
   return 'documentPictureInPicture' in window;
@@ -63,6 +64,22 @@ export function keepPiPMinHeight(pipWin, minHeight, onTooSmall) {
     pipWin.removeEventListener('resize', onResize);
     pipWin.removeEventListener('click', restore);
     pipWin.removeEventListener('keydown', restore);
+  };
+}
+
+// 单行状态下监听拉伸，高度足够放下编辑器时通知展开
+export function watchPiPReopen(pipWin, onTallEnough) {
+  let timer = null;
+  const onResize = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (pipWin.innerHeight >= PIP_SIZE.reopen) onTallEnough();
+    }, 60);
+  };
+  pipWin.addEventListener('resize', onResize);
+  return () => {
+    clearTimeout(timer);
+    pipWin.removeEventListener('resize', onResize);
   };
 }
 

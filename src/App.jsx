@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import {
   Search,
   Hash,
@@ -7,6 +7,7 @@ import {
   FolderOpen,
   Layers,
   CheckCircle2,
+  AlertCircle,
   PanelLeftOpen,
   Menu
 } from 'lucide-react';
@@ -25,12 +26,12 @@ export default function App() {
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
 
   const [toast, setToast] = useState(null);
-  // action 为可选的操作按钮 { label, onClick }，带按钮的提示停留更久
-  const showToast = (msg, type = 'success', action = null) => {
+  // action 为可选的操作按钮 { label, onClick }，带按钮的提示停留更久，且不会被普通提示顶掉
+  const showToast = useCallback((msg, type = 'success', action = null) => {
     const next = { msg, type, action };
-    setToast(next);
+    setToast((prev) => (prev?.action && !action && type !== 'error' ? prev : next));
     setTimeout(() => setToast((prev) => (prev === next ? null : prev)), action ? 8000 : 3200);
-  };
+  }, []);
 
   const {
     memos,
@@ -51,42 +52,54 @@ export default function App() {
     savedHandlePending,
     connectedFolderName,
     lastSyncTime,
+    hasUnsynced,
+    isSyncing,
+    syncInterval,
+    setSyncInterval,
+    syncNow,
     connectLocalFolder,
     reconnectSavedFolder,
-    addMemo,
-    deleteMemo,
-    togglePinMemo,
-    toggleStarMemo,
-    togglePendingMemo,
-    saveEditMemo,
-    toggleTodo,
-    markReviewed,
-    importMemosList
+    actions
   } = useMemos(showToast);
 
+  const draftsRef = useRef(new Map()); // 未提交的新闪念与卡片修改，切换栏目时不丢
+  const [focusId, setFocusId] = useState(null);
+  const clearFocus = useCallback(() => setFocusId(null), []);
+  const toggleTagFilter = useCallback((tag) => {
+    setSelectedTag((prev) => (prev === tag ? null : tag));
+    setActiveTab('stream');
+  }, []);
+
   // 清除筛选后回到时间流，并滚动到指定闪念
-  const openMemo = (id) => {
+  const openMemo = useCallback((id) => {
     setSelectedTag(null);
     setSelectedDate(null);
     setSearchQuery('');
     setPendingOnly(false);
     setActiveTab('stream');
-    setTimeout(() => document.getElementById(`card-${id}`)?.scrollIntoView({ block: 'center' }), 50);
-  };
+    setFocusId(id);
+  }, []);
 
-  const quickNote = useQuickNote({ onAddMemo: addMemo, showToast });
+  const quickNote = useQuickNote({ onAddMemo: actions.addMemo, showToast });
 
   return (
     <div className="h-screen overflow-hidden bg-slate-50 text-slate-800 flex flex-row font-sans selection:bg-emerald-100 selection:text-emerald-900">
       {toast && (
-        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-4 py-2.5 rounded-xl shadow-lg bg-slate-900 text-white text-sm font-medium animate-fade-in max-w-[90vw]">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-4 py-2.5 rounded-xl shadow-lg bg-slate-900 text-white text-sm font-medium animate-fade-in max-w-[90vw] pointer-events-none">
+          {toast.type === 'error' ? (
+            <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+          ) : (
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+          )}
           <span className="truncate">{toast.msg}</span>
           {toast.action && (
             <button
               type="button"
-              onClick={toast.action.onClick}
-              className="shrink-0 ml-2 px-2 py-0.5 rounded-lg text-emerald-300 hover:bg-white/10 font-semibold"
+              onClick={() => {
+                setToast(null);
+                toast.action.onClick();
+              }}
+              className="pointer-events-auto shrink-0 ml-2 px-2 py-0.5 rounded-lg text-emerald-300 hover:bg-white/10 font-semibold"
             >
               {toast.action.label}
             </button>
@@ -171,24 +184,22 @@ export default function App() {
               allUniqueTags={allUniqueTags}
               selectedTag={selectedTag}
               setSelectedTag={setSelectedTag}
+              onSelectTag={toggleTagFilter}
               selectedDate={selectedDate}
               setSelectedDate={setSelectedDate}
               searchQuery={searchQuery}
               setSearchQuery={setSearchQuery}
               pendingOnly={pendingOnly}
               setPendingOnly={setPendingOnly}
-              onAddMemo={addMemo}
-              onDeleteMemo={deleteMemo}
-              onTogglePin={togglePinMemo}
-              onToggleStar={toggleStarMemo}
-              onTogglePending={togglePendingMemo}
-              onSaveEdit={saveEditMemo}
-              onToggleTodo={toggleTodo}
+              drafts={draftsRef.current}
+              actions={actions}
+              focusId={focusId}
+              onFocused={clearFocus}
             />
           )}
 
           {activeTab === 'todo' && (
-            <TodoView memos={memos} onToggleTodo={toggleTodo} onOpenMemo={openMemo} />
+            <TodoView memos={memos} onToggleTodo={actions.toggleTodo} onOpenMemo={openMemo} />
           )}
 
           {activeTab === 'review' && (
@@ -196,13 +207,10 @@ export default function App() {
               memos={memos}
               tagTree={tagTree}
               selectedTag={selectedTag}
-              onSelectTagFilter={(tagVal) => {
-                setSelectedTag(tagVal === selectedTag ? null : tagVal);
-                setActiveTab('stream');
-              }}
-              onMarkReviewed={markReviewed}
-              onToggleTodo={toggleTodo}
-              onTogglePending={togglePendingMemo}
+              onSelectTagFilter={toggleTagFilter}
+              onMarkReviewed={actions.markReviewed}
+              onToggleTodo={actions.toggleTodo}
+              onTogglePending={actions.togglePendingMemo}
               showToast={showToast}
             />
           )}
@@ -213,10 +221,17 @@ export default function App() {
               pendingCount={pendingCount}
               connectedFolderName={connectedFolderName}
               savedHandlePending={savedHandlePending}
-              lastSyncTime={lastSyncTime}
+              syncSettings={{
+                interval: syncInterval,
+                onIntervalChange: setSyncInterval,
+                hasUnsynced,
+                isSyncing,
+                lastSyncTime,
+                onSyncNow: syncNow
+              }}
               onConnectFolder={connectLocalFolder}
               onReconnectSavedFolder={reconnectSavedFolder}
-              onImportMemos={importMemosList}
+              onImportMemos={actions.importMemosList}
               showToast={showToast}
             />
           )}

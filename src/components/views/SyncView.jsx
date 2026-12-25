@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { getSimpleDateKey } from '../../utils/markdownParser.js';
 import { generateNotesMarkdown, getNotePath, parseNotesMarkdown, serializeNote } from '../../utils/noteFile.js';
+import SyncSettings from '../SyncSettings.jsx';
 import AiGuidePanel from '../AiGuidePanel.jsx';
 
 export default function SyncView({
@@ -18,7 +19,7 @@ export default function SyncView({
   pendingCount,
   connectedFolderName,
   savedHandlePending,
-  lastSyncTime,
+  syncSettings,
   onConnectFolder,
   onReconnectSavedFolder,
   onImportMemos,
@@ -63,7 +64,7 @@ export default function SyncView({
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = async (event) => {
+    reader.onload = (event) => {
       const text = event.target?.result;
       if (typeof text !== 'string') return;
 
@@ -72,9 +73,10 @@ export default function SyncView({
           const parsed = JSON.parse(text);
           const list = Array.isArray(parsed) ? parsed : parsed.memos;
           if (Array.isArray(list)) {
-            await onImportMemos(list, true);
-            showToast?.(`成功从 JSON 导入 ${list.length} 条闪念`);
-          }
+            const added = onImportMemos(list);
+            const skipped = list.length - added;
+            showToast?.(`已从备份导入 ${added} 条闪念${skipped > 0 ? `，跳过 ${skipped} 条已有或无效的` : ''}`);
+          } else showToast?.('文件中没有可导入的内容', 'error');
         } catch (err) {
           showToast?.('JSON 文件格式解析失败', 'error');
         }
@@ -84,7 +86,7 @@ export default function SyncView({
           id: `memo-${Date.now()}-i${idx}`
         }));
         if (imported.length > 0) {
-          await onImportMemos(imported, false);
+          onImportMemos(imported);
           showToast?.(`已从 Markdown 导入 ${imported.length} 条闪念`);
         } else {
           showToast?.('文件中没有可导入的内容', 'error');
@@ -102,7 +104,7 @@ export default function SyncView({
           <div>
             <h2 className="text-lg font-bold text-slate-900">本地文件夹同步</h2>
             <p className="text-xs text-slate-500 mt-1 leading-relaxed max-w-xl">
-              选择一个文件夹，每条闪念会保存为一个 Markdown 文件。你可以用任何编辑器直接修改、新建或删除，这里会自动更新。
+              选择一个文件夹，每条闪念会保存为一个 Markdown 文件。你可以用任何编辑器直接修改、新建或删除，下次同步时会自动更新。
             </p>
           </div>
 
@@ -136,8 +138,8 @@ export default function SyncView({
                 {connectedFolderName || '未连接'}
               </code>
             </span>
-            {lastSyncTime && <span className="text-slate-400">最近写入: {lastSyncTime}</span>}
           </div>
+          {connectedFolderName && <SyncSettings {...syncSettings} />}
 
           <div className="divide-y divide-slate-200/70 bg-white rounded-xl border border-slate-200/80 overflow-hidden">
             {folderItems.map((f) => (
@@ -194,7 +196,7 @@ export default function SyncView({
       <div className="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-6 shadow-sm">
         <h3 className="text-sm font-bold text-slate-900 mb-1">数据导出与导入</h3>
         <p className="text-xs text-slate-500 mb-4">
-          Markdown 只包含笔记内容；完整备份还包含星标、复习记录和图片。
+          Markdown 只包含笔记内容；完整备份还包含星标、复习记录和图片。导入时只补回缺少的闪念，不会改动已有内容。
         </p>
 
         <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">

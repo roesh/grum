@@ -37,7 +37,7 @@ export default function AiGuidePanel({ pendingCount, isConnected, showToast }) {
       <ol className="text-xs text-slate-600 leading-relaxed list-decimal pl-4 space-y-1">
         <li>在卡片右上角点圆圈，标为待整理。</li>
         <li>用能读写本地文件的 AI 工具打开同步文件夹，粘贴上面的指令。也可以设为定时任务。</li>
-        <li>AI 改好文件后，本页面会在几秒内更新。页面没开时，下次连接文件夹后更新。</li>
+        <li>AI 改好文件后，点上方的“立即同步”马上读回，或等下一次自动同步。</li>
       </ol>
       <p className="text-xs text-slate-500 leading-relaxed">
         AI 也可以在 <code>memos/</code> 里新建 .md 来添加闪念。整理规则写在 <code>AGENTS.md</code>，可以按你的习惯修改。

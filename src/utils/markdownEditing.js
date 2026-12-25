@@ -178,6 +178,7 @@ export function applyBackspace(value, start, end) {
 
 // 列出所有待办；index 为第几个（从 0 开始），line 为去掉缩进的原始行
 export function getTodos(value) {
+  if (!/\[[ xX]\]/.test(value)) return [];
   return parseMarkdownLines(value)
     .filter((l) => l.kind === 'todo')
     .map((l, index) => ({ index, checked: l.checked, content: l.content, line: l.raw.trim() }));

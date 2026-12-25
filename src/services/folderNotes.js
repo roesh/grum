@@ -1,10 +1,10 @@
 import { getAttachmentFile, getNotePath, getReviewData, hashText, noteToMemo, parseNote, serializeNote } from '../utils/noteFile.js';
 import { AI_GUIDE } from '../utils/aiGuide.js';
 import { getMemoRev } from '../utils/memoMerge.js';
-import { readStoredValue, updateStoredValue } from './browserStore.js';
+import { FOLDER_STATE_STORE, readStoredRecords, readStoredValue, updateStoredRecords, updateStoredValue } from './browserStore.js';
 
 const HANDLE_KEY = 'savedDirectoryHandle';
-const FOLDER_STATE_KEY = 'folderState';
+const INTERVAL_KEY = 'syncInterval';
 const NOTES_DIR = 'memos';
 const ATTACHMENTS_DIR = 'attachments';
 const APP_DIR = '.grum';
@@ -22,15 +22,23 @@ export async function loadDirectoryHandle() {
   return readStoredValue(HANDLE_KEY).catch(() => null);
 }
 
+export async function saveSyncInterval(minutes) {
+  await updateStoredValue(INTERVAL_KEY, () => minutes).catch(() => {});
+}
+
+export async function loadSyncInterval() {
+  return readStoredValue(INTERVAL_KEY).catch(() => null);
+}
+
 // --- 上次同步时每条笔记的状态 { [id]: { path, mtime, hash, rev, files } }，用于判断哪一方有改动 ---
 export async function loadFolderState(dirHandle) {
   const saved = await loadDirectoryHandle();
   if (!saved || !(await saved.isSameEntry(dirHandle))) return {};
-  return (await readStoredValue(FOLDER_STATE_KEY)) || {};
+  return readStoredRecords(FOLDER_STATE_STORE);
 }
 
 export async function saveFolderState(state) {
-  await updateStoredValue(FOLDER_STATE_KEY, () => state);
+  await updateStoredRecords(FOLDER_STATE_STORE, state);
 }
 
 const orNull = (promise) =>

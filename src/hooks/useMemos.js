@@ -8,6 +8,7 @@ import {
   getSimpleDateKey
 } from '../utils/markdownParser.js';
 import { getTodos, toggleTodoAt } from '../utils/markdownEditing.js';
+import { normalizeMemo } from '../utils/noteFile.js';
 import { useFolderSync } from './useFolderSync.js';
 import { useLocalStore } from './useLocalStore.js';
 
@@ -24,11 +25,11 @@ export function useMemos(showToast) {
     memosRef.current = next;
     setMemos(next);
   };
-  const requestSyncRef = useRef(null);
+  const markDirtyRef = useRef(null);
   const { save, whenLoaded } = useLocalStore({
     memosRef,
     applyMemos,
-    onExternalChange: () => requestSyncRef.current?.(),
+    onExternalChange: () => markDirtyRef.current?.(),
     showToast
   });
   const commit = (updater) => {
@@ -41,11 +42,16 @@ export function useMemos(showToast) {
     savedHandlePending,
     connectedFolderName,
     lastSyncTime,
-    requestSync,
+    markDirty,
+    hasUnsynced,
+    isSyncing,
+    syncInterval,
+    setSyncInterval,
+    syncNow,
     connectLocalFolder,
     reconnectSavedFolder
   } = useFolderSync({ memosRef, commit, whenLoaded, showToast });
-  requestSyncRef.current = requestSync;
+  markDirtyRef.current = markDirty;
 
   // 多级标签树与唯一标签集合
   const tagTree = useMemo(() => buildTagTree(memos), [memos]);
@@ -110,11 +116,11 @@ export function useMemos(showToast) {
 
   const updateMemo = (id, patch) => {
     commit((list) => list.map((m) => (m.id === id ? { ...m, ...patch(m) } : m)));
-    return requestSync();
+    markDirty();
   };
 
   // 新增一条闪念
-  const addMemo = async (rawBody, tagsList = [], sourceUrl = '', attachments = []) => {
+  const addMemo = (rawBody, tagsList = [], sourceUrl = '', attachments = []) => {
     const inlineTags = extractTags(rawBody);
     const cleanBody = stripTagsFromBody(rawBody);
     const mergedTags = Array.from(new Set([...tagsList, ...inlineTags]));
@@ -136,22 +142,21 @@ export function useMemos(showToast) {
     };
 
     commit((list) => [newMemo, ...list]);
-    const synced = await requestSync();
-    if (synced) showToast?.('已记录并写入本地文件夹');
-    else if (!dirHandle) showToast?.('闪念已记录');
+    markDirty();
+    showToast?.('闪念已记录');
   };
 
-  const deleteMemo = async (id) => {
+  const deleteMemo = (id) => {
     const removed = memosRef.current.find((m) => m.id === id);
     if (!removed) return;
     commit((list) => list.filter((m) => m.id !== id));
     const undo = () => {
       commit((list) => (list.some((m) => m.id === id) ? list : [removed, ...list]));
-      requestSync();
+      markDirty();
       showToast?.('已恢复');
     };
     showToast?.('闪念已删除', 'success', { label: '撤销', onClick: undo });
-    await requestSync();
+    markDirty();
   };
 
   const togglePinMemo = (id) => updateMemo(id, (m) => ({ pinned: !m.pinned }));
@@ -164,7 +169,7 @@ export function useMemos(showToast) {
     const mergedTags = Array.from(new Set([...editingTags, ...extractTags(editingBody)]));
     const content = combineBodyAndTags(stripTagsFromBody(editingBody), mergedTags);
     if (!content.trim() && attachments.length === 0) return false;
-    await updateMemo(id, () => ({ content, attachments }));
+    updateMemo(id, () => ({ content, attachments }));
     showToast?.('修改已保存');
     return true;
   };
@@ -177,10 +182,32 @@ export function useMemos(showToast) {
       starred: action === 'star' ? true : m.starred
     }));
 
-  const importMemosList = async (newMemos, replace = false) => {
-    commit((list) => (replace ? newMemos : [...newMemos, ...list]));
-    await requestSync();
+  // 只补回缺少的闪念，已有的保持不变，避免导入旧备份时冲掉现有内容。返回实际新增的条数
+  const importMemosList = (items) => {
+    const known = new Set(memosRef.current.map((m) => m.id));
+    const added = items.map(normalizeMemo).filter((m) => m && !known.has(m.id) && known.add(m.id));
+    if (added.length === 0) return 0;
+    commit((list) => [...added, ...list].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)));
+    markDirty();
+    return added.length;
   };
+
+  // 对外的操作函数始终是同一份引用，配合 React.memo 避免无关的卡片重新渲染
+  const latestRef = useRef(null);
+  latestRef.current = {
+    addMemo,
+    deleteMemo,
+    togglePinMemo,
+    toggleStarMemo,
+    togglePendingMemo,
+    saveEditMemo,
+    toggleTodo,
+    markReviewed,
+    importMemosList
+  };
+  const [actions] = useState(() =>
+    Object.fromEntries(Object.keys(latestRef.current).map((name) => [name, (...args) => latestRef.current[name](...args)]))
+  );
 
   return {
     memos,
@@ -202,16 +229,13 @@ export function useMemos(showToast) {
     savedHandlePending,
     connectedFolderName,
     lastSyncTime,
+    hasUnsynced,
+    isSyncing,
+    syncInterval,
+    setSyncInterval,
+    syncNow,
     connectLocalFolder,
     reconnectSavedFolder,
-    addMemo,
-    deleteMemo,
-    togglePinMemo,
-    toggleStarMemo,
-    togglePendingMemo,
-    saveEditMemo,
-    toggleTodo,
-    markReviewed,
-    importMemosList
+    actions
   };
 }

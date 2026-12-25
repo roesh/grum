@@ -9,10 +9,12 @@ import {
   saveDirectoryHandle,
   loadDirectoryHandle,
   loadFolderState,
-  saveFolderState
+  saveFolderState,
+  loadSyncInterval,
+  saveSyncInterval
 } from '../services/folderNotes.js';
 
-const POLL_MS = 5000;
+const DEFAULT_INTERVAL = 5; // 分钟，0 表示仅手动
 
 // 本地开发用的示例闪念不写入文件夹
 const isDemoMemo = (memo) =>
@@ -51,13 +53,20 @@ function describeChanges(before, after) {
 const withFolderLock = (task) =>
   navigator.locks ? navigator.locks.request('grum-folder', task) : task();
 
-// 本地文件夹同步：授权连接、串行写入，并定时读回在文件夹中直接修改的笔记
+// 本地文件夹同步：授权连接，按设定间隔成批写入改动并读回外部修改。
+// 改动先即时保存在浏览器中，不会每次都写文件夹；页面在后台且没有改动时不访问磁盘
 export function useFolderSync({ memosRef, commit, whenLoaded, showToast }) {
   const [dirHandle, setDirHandle] = useState(null);
   const [savedHandlePending, setSavedHandlePending] = useState(null);
   const [connectedFolderName, setConnectedFolderName] = useState('');
   const [lastSyncTime, setLastSyncTime] = useState(null);
 
+  const [syncInterval, setIntervalState] = useState(DEFAULT_INTERVAL);
+  const [hasUnsynced, setHasUnsynced] = useState(false);
+  const [isSyncing, setIsSyncing] = useState(false);
+
+  const dirtyRef = useRef(false);
+  const lastCheckRef = useRef(0);
   const handleRef = useRef(null);
   const queueRef = useRef(Promise.resolve());
   const queuedRef = useRef(null);
@@ -67,16 +76,27 @@ export function useFolderSync({ memosRef, commit, whenLoaded, showToast }) {
     loadDirectoryHandle().then((handle) => {
       if (handle) setSavedHandlePending(handle);
     });
+    loadSyncInterval().then((minutes) => {
+      if (minutes !== null) setIntervalState(minutes);
+    });
   }, []);
 
-  const syncFolder = async (pollOnly) => {
+  const setDirty = (isDirty) => {
+    dirtyRef.current = isDirty;
+    setHasUnsynced(isDirty);
+  };
+  const markDirty = () => {
+    if (handleRef.current) setDirty(true);
+  };
+
+  const syncFolder = async (canSkip) => {
     const handle = handleRef.current;
     const state = await loadFolderState(handle);
     const scan = await scanFolder(handle, state, memosRef.current);
     const hasExternal =
       Object.keys(state).some((id) => !scan.entries.has(id)) ||
       Array.from(scan.entries.values()).some((e) => e.changed && !e.held);
-    if (pollOnly && !hasExternal) return false;
+    if (canSkip && !hasExternal) return;
 
     const before = memosRef.current;
     const merged = mergeFolder(before, scan, state);
@@ -86,49 +106,70 @@ export function useFolderSync({ memosRef, commit, whenLoaded, showToast }) {
     const snapshot = memosRef.current;
     const tagList = generateTagList(buildTagTree(snapshot));
     await saveFolderState(await writeFolder(handle, snapshot, scan, state, tagList));
-    setLastSyncTime(new Date().toLocaleTimeString());
     if (report) showToast?.(`文件夹有改动：${report}`);
-    return true;
   };
 
-  const runSync = async (pollOnly) => {
+  const runSync = async () => {
     if (!handleRef.current) return false;
+    const wasDirty = dirtyRef.current;
+    const isFirst = lastCheckRef.current === 0;
+    setDirty(false);
+    setIsSyncing(true);
     try {
-      return await withFolderLock(() => syncFolder(pollOnly));
+      await withFolderLock(() => syncFolder(!wasDirty && !isFirst));
+      lastCheckRef.current = Date.now();
+      setLastSyncTime(new Date().toLocaleTimeString());
+      return true;
     } catch (err) {
-      if (!pollOnly) showToast?.('读写本地文件夹失败，请检查文件夹权限', 'error');
+      if (wasDirty) setDirty(true);
+      showToast?.('读写本地文件夹失败，请检查文件夹权限', 'error');
       return false;
+    } finally {
+      setIsSyncing(false);
     }
   };
 
-  // 写入严格串行；已在排队的任务执行时会读取最新列表，无需重复排队
+  // 同步严格串行；已在排队的任务执行时会读取最新列表，无需重复排队
   const requestSync = () => {
     if (!handleRef.current) return Promise.resolve(false);
     if (queuedRef.current) return queuedRef.current;
     const task = queueRef.current.then(() => {
       queuedRef.current = null;
-      return runSync(false);
+      return runSync();
     });
     queuedRef.current = task;
     queueRef.current = task;
     return task;
   };
 
-  const pollRef = useRef(null);
-  pollRef.current = () => {
-    if (queuedRef.current) return;
-    queueRef.current = queueRef.current.then(() => runSync(true));
-  };
+  const syncRef = useRef(requestSync);
+  syncRef.current = requestSync;
   useEffect(() => {
-    if (!dirHandle) return undefined;
-    const poll = () => pollRef.current();
-    const timer = setInterval(poll, POLL_MS);
-    window.addEventListener('focus', poll);
+    if (!dirHandle || syncInterval === 0) return undefined;
+    const intervalMs = syncInterval * 60000;
+    const onTick = () => {
+      if (!document.hidden || dirtyRef.current) syncRef.current();
+    };
+    // 离开页面时写入尚未同步的改动；回来时若已超过间隔则检查一次
+    const onVisibility = () => {
+      const isDue = Date.now() - lastCheckRef.current >= intervalMs;
+      if (document.hidden ? dirtyRef.current : isDue) syncRef.current();
+    };
+    const timer = setInterval(onTick, intervalMs);
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
       clearInterval(timer);
-      window.removeEventListener('focus', poll);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [dirHandle]);
+  }, [dirHandle, syncInterval]);
+
+  const setSyncInterval = (minutes) => {
+    setIntervalState(minutes);
+    saveSyncInterval(minutes);
+  };
+  const syncNow = async () => {
+    if (await requestSync()) showToast?.('已与文件夹同步');
+  };
 
   // 与文件夹合并而不是替换，连接前记下的内容不会丢失
   const attachFolder = async (handle) => {
@@ -138,6 +179,7 @@ export function useFolderSync({ memosRef, commit, whenLoaded, showToast }) {
     await saveDirectoryHandle(handle);
     commit((list) => list.filter((m) => !isDemoMemo(m)));
     handleRef.current = handle;
+    lastCheckRef.current = 0;
     if (!(await requestSync())) {
       handleRef.current = null;
       return;
@@ -177,7 +219,12 @@ export function useFolderSync({ memosRef, commit, whenLoaded, showToast }) {
     savedHandlePending,
     connectedFolderName,
     lastSyncTime,
-    requestSync,
+    markDirty,
+    hasUnsynced,
+    isSyncing,
+    syncInterval,
+    setSyncInterval,
+    syncNow,
     connectLocalFolder,
     reconnectSavedFolder
   };

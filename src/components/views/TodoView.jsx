@@ -1,19 +1,24 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { ArrowUpRight, ListTodo } from 'lucide-react';
 import FormattedMarkdown from '../FormattedMarkdown.jsx';
+import IncrementalList from '../IncrementalList.jsx';
 import { formatTime } from '../../utils/markdownParser.js';
 import { getTodos } from '../../utils/markdownEditing.js';
 
 // 待办汇总：按闪念分组列出未完成的待办；在这里勾选的会留到离开本页，方便改回
-export default function TodoView({ memos, onToggleTodo, onOpenMemo }) {
+function TodoView({ memos, onToggleTodo, onOpenMemo }) {
   const [touched, setTouched] = useState(() => new Set());
-  const groups = memos
-    .map((memo) => ({
-      memo,
-      todos: getTodos(memo.content).filter((t) => !t.checked || touched.has(`${memo.id}:${t.index}`))
-    }))
-    .filter((g) => g.todos.length > 0)
-    .sort((a, b) => new Date(b.memo.createdAt) - new Date(a.memo.createdAt));
+  const groups = useMemo(
+    () =>
+      memos
+        .map((memo) => ({
+          memo,
+          todos: getTodos(memo.content).filter((t) => !t.checked || touched.has(`${memo.id}:${t.index}`))
+        }))
+        .filter((g) => g.todos.length > 0)
+        .sort((a, b) => new Date(b.memo.createdAt) - new Date(a.memo.createdAt)),
+    [memos, touched]
+  );
 
   const toggle = (id, index) => {
     setTouched((prev) => new Set(prev).add(`${id}:${index}`));
@@ -30,8 +35,9 @@ export default function TodoView({ memos, onToggleTodo, onOpenMemo }) {
     );
   }
   return (
-    <div className="space-y-3">
-      {groups.map(({ memo, todos }) => (
+    <IncrementalList
+      items={groups}
+      renderItem={({ memo, todos }) => (
         <section key={memo.id} className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-3.5 sm:p-4">
           <div className="flex items-center justify-between text-xs text-slate-400 mb-2">
             <span className="font-mono">{formatTime(memo.createdAt)}</span>
@@ -49,7 +55,9 @@ export default function TodoView({ memos, onToggleTodo, onOpenMemo }) {
             onToggleTodo={(i) => toggle(memo.id, todos[i].index)}
           />
         </section>
-      ))}
-    </div>
+      )}
+    />
   );
 }
+
+export default React.memo(TodoView);
