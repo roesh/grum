@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { INITIAL_MEMOS } from '../data/initialMemos.js';
 import { getRevMap, isSameMemoSet, mergeMemoLists } from '../utils/memoMerge.js';
-import { updateStoredMemos, watchStoredMemos } from '../services/fileSyncService.js';
+import { updateStoredMemos, watchStoredMemos } from '../services/browserStore.js';
 
 // 浏览器本地自动保存：每次修改立即写入 IndexedDB，刷新后恢复，并在多个标签页之间合并
 export function useLocalStore({ memosRef, applyMemos, onExternalChange, showToast }) {
@@ -17,7 +17,9 @@ export function useLocalStore({ memosRef, applyMemos, onExternalChange, showToas
       await updateStoredMemos((stored) => {
         if (!stored && !canCreate) return null;
         const local = memosRef.current;
-        result = stored ? mergeMemoLists({ base: baseRef.current, local, remote: stored }) : local;
+        result = stored
+          ? mergeMemoLists({ base: baseRef.current, local, remote: stored })
+          : local;
         if (!isSameMemoSet(result, local)) {
           hasExternal = true;
           applyMemos(result);

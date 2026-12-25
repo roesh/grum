@@ -1,13 +1,11 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useMemo, useRef } from 'react';
 import { INITIAL_MEMOS } from '../data/initialMemos.js';
 import {
   extractTags,
   stripTagsFromBody,
   combineBodyAndTags,
   buildTagTree,
-  getSimpleDateKey,
-  generateObsidianDailyNotesMarkdown,
-  generateSidecarMetadata
+  getSimpleDateKey
 } from '../utils/markdownParser.js';
 import { useFolderSync } from './useFolderSync.js';
 import { useLocalStore } from './useLocalStore.js';
@@ -18,7 +16,6 @@ export function useMemos(showToast) {
   const [selectedDate, setSelectedDate] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [pendingOnly, setPendingOnly] = useState(false);
-  const [virtualFilesPreview, setVirtualFilesPreview] = useState([]);
 
   // 所有修改都基于 ref 中的最新列表，避免小窗等长期存活的回调用旧列表覆盖新闪念
   const memosRef = useRef(memos);
@@ -106,51 +103,6 @@ export function useMemos(showToast) {
   }, [memos, selectedTag, selectedDate, searchQuery, pendingOnly]);
   const pendingCount = useMemo(() => memos.filter((m) => m.pending).length, [memos]);
 
-  // 更新本地文件夹生成的表里分离文件结构预览
-  useEffect(() => {
-    const byDate = {};
-    memos.forEach((m) => {
-      const key = getSimpleDateKey(new Date(m.createdAt));
-      byDate[key] = (byDate[key] || 0) + 1;
-    });
-
-    const metaObj = generateSidecarMetadata(memos);
-    const files = [
-      {
-        name: 'Obsidian-Thino-Memos.md',
-        desc: `表面纯净笔记 (${memos.length} 条闪念正文与标签，无任何后台数字污染)`,
-        size: `${(generateObsidianDailyNotesMarkdown(memos).length / 1024).toFixed(1)} KB`,
-        type: 'md'
-      },
-      {
-        name: '.bigmouth-meta.json',
-        desc: `后台元数据表 (独立记录每张卡片的 reviewCount 复习次数、星标与复习时间)`,
-        size: `${(JSON.stringify(metaObj).length / 1024).toFixed(1)} KB`,
-        type: 'json'
-      },
-      {
-        name: 'AI-Inbox/',
-        desc: 'AI 收件箱 (待整理闪念逐条成文件，AI 整理后自动收回)',
-        size: `${pendingCount} 条`,
-        type: 'md'
-      }
-    ];
-
-    Object.keys(byDate)
-      .sort((a, b) => b.localeCompare(a))
-      .slice(0, 3)
-      .forEach((dateKey) => {
-        files.push({
-          name: `DailyNotes/${dateKey}.md`,
-          desc: `按日拆分日记 (${byDate[dateKey]} 条闪念列表)`,
-          size: '1.1 KB',
-          type: 'md'
-        });
-      });
-
-    setVirtualFilesPreview(files);
-  }, [memos, pendingCount]);
-
   const updateMemo = (id, patch) => {
     commit((list) => list.map((m) => (m.id === id ? { ...m, ...patch(m) } : m)));
     return requestSync();
@@ -180,7 +132,7 @@ export function useMemos(showToast) {
 
     commit((list) => [newMemo, ...list]);
     const synced = await requestSync();
-    if (synced) showToast?.('已记录并写入本地 Markdown 与元数据表');
+    if (synced) showToast?.('已记录并写入本地文件夹');
     else if (!dirHandle) showToast?.('闪念已记录');
   };
 
@@ -235,7 +187,6 @@ export function useMemos(showToast) {
     savedHandlePending,
     connectedFolderName,
     lastSyncTime,
-    virtualFilesPreview,
     connectLocalFolder,
     reconnectSavedFolder,
     addMemo,

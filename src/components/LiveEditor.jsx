@@ -15,8 +15,8 @@ import FormatToolbar from './editor/FormatToolbar.jsx';
 const HISTORY_LIMIT = 50;
 const normalizeText = (text) => (text || '').replace(/\r\n?/g, '\n');
 
-// Bear 熊掌记风格实时 Markdown 编辑器（单层 contentEditable）+ 标签确认后自动移至底部托盘 + 划词工具栏
-export default function BearLiveEditor({
+// 实时渲染的 Markdown 编辑器（单层 contentEditable）+ 标签确认后自动移至底部托盘 + 划词工具栏
+export default function LiveEditor({
   bodyValue,
   onBodyChange,
   tags = [],
@@ -30,6 +30,7 @@ export default function BearLiveEditor({
   placeholder = '现在的想法是...（输入 #标签 按空格或从菜单选择后，标签会自动归入底部标签栏）',
   rows = 3,
   compact = false,
+  fill = false, // 填满父容器高度，工具栏贴底
   autoFocus = false
 }) {
   const containerRef = useRef(null);
@@ -274,7 +275,7 @@ export default function BearLiveEditor({
   const popularTags =
     allTags.length > 0
       ? allTags.slice(0, 8)
-      : ['闪念', '语言学习/英语', '语言学习/日语', '摘抄', '读书笔记', '产品灵感'];
+      : ['想法', '摘抄', '待办'];
 
   const toolbarMode = showFormatMenu ? 'aa' : selectionKey ? 'selection' : null;
   const toolbar = toolbarMode && (
@@ -294,10 +295,10 @@ export default function BearLiveEditor({
     <div
       ref={containerRef}
       onPointerDownCapture={(e) => setIsTouch(e.pointerType !== 'mouse')}
-      className="relative space-y-2"
+      className={fill ? 'relative flex-1 min-h-0 flex flex-col gap-2' : 'relative space-y-2'}
     >
       <div
-        className="relative w-full"
+        className={fill ? 'relative w-full flex-1 min-h-12' : 'relative w-full'}
         onMouseDown={() => {
           setShowTagMenu(false);
           setShowFormatMenu(false);
@@ -333,8 +334,10 @@ export default function BearLiveEditor({
           }}
           onKeyDown={handleKeyDown}
           onPaste={handlePaste}
-          className="md-live-editor relative w-full p-1 text-sm leading-relaxed text-slate-800 overflow-y-auto"
-          style={{ minHeight: `${rows * 24 + 12}px`, maxHeight: 'min(60vh, 480px)' }}
+          className={`md-live-editor w-full p-1 text-sm leading-relaxed text-slate-800 overflow-y-auto ${
+            fill ? 'absolute inset-0' : 'relative'
+          }`}
+          style={fill ? undefined : { minHeight: `${rows * 24 + 12}px`, maxHeight: 'min(60vh, 480px)' }}
         />
       </div>
 
@@ -419,7 +422,7 @@ export default function BearLiveEditor({
       {/* 触屏操作时，排版按钮单独占一行，避免遮挡正文 */}
       {isTouch && toolbar}
 
-      {/* Flomo 同款底部工具栏 */}
+      {/* 底部工具栏 */}
       <div className="flex items-center justify-between pt-2 border-t border-slate-100 relative">
         <div className="flex items-center gap-0.5 sm:gap-1 text-slate-500">
           <div className="relative">

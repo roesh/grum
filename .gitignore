@@ -18,13 +18,15 @@ logs/
 *.log
 
 # 应用同步输出的个人笔记数据（防止误选项目目录作为同步文件夹）
-/Obsidian-Thino-Memos*.md
-/bigmouth-memos.json
-/bigmouth-backup-*.json
+/memos/
+/attachments/
+/AGENTS.md
+/.grum/
 /grum-backup-*.json
-/DailyNotes/
-/AI-Inbox/
-/.bigmouth-meta.json
+/Grum-Memos*.md
+
+# 本地测试用的示例数据
+/src/data/*.local.js
 
 # macOS
 .DS_Store

@@ -1,16 +1,16 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ExternalLink, Minimize2, X } from 'lucide-react';
-import BigMouthMascot from './BigMouthMascot.jsx';
-import BearLiveEditor from './BearLiveEditor.jsx';
+import GrumMascot from './GrumMascot.jsx';
+import LiveEditor from './LiveEditor.jsx';
 
-function QuickNoteEditor({ note, allUniqueTags }) {
+function QuickNoteEditor({ note, allUniqueTags, fill = false }) {
   const { draft, patchDraft } = note;
   return (
-    <div className="space-y-2">
+    <div className={fill ? 'min-h-full h-full flex flex-col gap-2' : 'space-y-2'}>
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-800">
-          <BigMouthMascot state="eating" size={22} />
+          <GrumMascot state="eating" size={22} />
           咕噜记
         </div>
         <button
@@ -30,7 +30,7 @@ function QuickNoteEditor({ note, allUniqueTags }) {
           </button>
         </div>
       )}
-      <BearLiveEditor
+      <LiveEditor
         bodyValue={draft.body}
         onBodyChange={(body) => patchDraft({ body })}
         tags={draft.tags}
@@ -44,8 +44,9 @@ function QuickNoteEditor({ note, allUniqueTags }) {
         onSubmit={note.save}
         submitLabel="保存"
         placeholder="随手记，支持 Markdown 与 #标签"
-        rows={6}
+        rows={4}
         compact
+        fill={fill}
         autoFocus
       />
     </div>
@@ -66,7 +67,7 @@ function CompactBar({ note, draggingOver }) {
         title="展开编辑"
         className="h-full min-w-0 flex-1 flex items-center gap-2.5 text-left cursor-pointer"
       >
-        <BigMouthMascot state={draggingOver ? 'hover' : 'idle'} size={34} />
+        <GrumMascot state={draggingOver ? 'hover' : 'idle'} size={34} />
         <span className={`truncate text-sm ${note.hasDraft ? 'text-slate-800' : 'text-slate-500'}`}>
           {label}
         </span>
@@ -107,7 +108,7 @@ export default function FloatingWidget({ note, allUniqueTags }) {
 
   return (
     <>
-      <div className="fixed bottom-16 md:bottom-5 right-3 sm:right-5 z-40 flex flex-col items-end gap-2">
+      <div className="fixed bottom-20 right-4 md:bottom-10 md:right-10 z-40 flex flex-col items-end gap-2">
         {panelOpen && (
           <div className="w-[calc(100vw-24px)] max-w-sm bg-white rounded-2xl border border-emerald-300 shadow-2xl p-3.5 animate-fade-in">
             <QuickNoteEditor note={note} allUniqueTags={allUniqueTags} />
@@ -123,13 +124,13 @@ export default function FloatingWidget({ note, allUniqueTags }) {
             }}
             title={pipWindow ? '关闭桌面小窗' : '弹出桌面小窗'}
             aria-label={pipWindow ? '关闭桌面小窗' : '弹出桌面小窗'}
-            className={`w-11 h-11 rounded-xl border shadow-lg flex items-center justify-center transition-colors ${
+            className={`w-14 h-14 rounded-2xl shadow-xl flex items-center justify-center transition-colors ${
               pipWindow || draggingOver
-                ? 'bg-emerald-600 border-emerald-600 text-white hover:bg-emerald-700'
-                : 'bg-white border-slate-200 text-emerald-700 hover:border-emerald-400 hover:bg-emerald-50'
+                ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                : 'bg-slate-900 text-white hover:bg-slate-700'
             }`}
           >
-            <ExternalLink className="w-5 h-5" />
+            <ExternalLink className="w-6 h-6" />
           </button>
         )}
       </div>
@@ -145,7 +146,7 @@ export default function FloatingWidget({ note, allUniqueTags }) {
             }`}
           >
             {expanded ? (
-              <QuickNoteEditor note={note} allUniqueTags={allUniqueTags} />
+              <QuickNoteEditor note={note} allUniqueTags={allUniqueTags} fill />
             ) : (
               <CompactBar note={note} draggingOver={draggingOver} />
             )}

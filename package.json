@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "咕噜记 Grum - 零负担轻记录、跨网页拖拽快记、免费回顾与 Obsidian/本地文件夹直连工具",
+  "description": "咕噜记 Grum - 本地优先的轻记录工具，支持拖拽快记、回顾与本地文件夹同步",
   "scripts": {
     "dev": "vite",
     "build": "vite build",

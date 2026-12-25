@@ -1,5 +1,6 @@
 // 跨网页置顶 Document Picture-in-Picture (PiP) 原生小窗管理服务（窗口内容由 React 组件渲染）
-export const PIP_SIZE = { width: 320, compact: 66, expanded: 340 };
+// expanded 是展开后的默认高度，也是最小高度；低于 usable 时编辑器放不下，改为单行显示
+export const PIP_SIZE = { width: 320, compact: 66, expanded: 240, usable: 150 };
 
 export function isPiPSupported() {
   return 'documentPictureInPicture' in window;
@@ -35,6 +36,34 @@ export async function openNativePiPWindow({ height = PIP_SIZE.compact, onClose }
   pipWin.document.body.className = 'bg-white text-slate-800 antialiased overflow-hidden';
   pipWin.addEventListener('pagehide', () => onClose?.(), { once: true });
   return pipWin;
+}
+
+// 浏览器不允许锁定最小高度：拖得过矮时先尝试恢复，不允许则等用户在小窗内点击或按键时恢复
+export function keepPiPMinHeight(pipWin, minHeight, onTooSmall) {
+  let timer = null;
+  const restore = () => {
+    if (pipWin.innerHeight < minHeight) resizePiPWindow(pipWin, minHeight);
+  };
+  const onResize = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      restore();
+      if (pipWin.innerHeight < PIP_SIZE.usable) timer = setTimeout(checkUsable, 200);
+    }, 150);
+  };
+  const checkUsable = () => {
+    if (pipWin.innerHeight < PIP_SIZE.usable) onTooSmall();
+  };
+  onResize();
+  pipWin.addEventListener('resize', onResize);
+  pipWin.addEventListener('click', restore);
+  pipWin.addEventListener('keydown', restore);
+  return () => {
+    clearTimeout(timer);
+    pipWin.removeEventListener('resize', onResize);
+    pipWin.removeEventListener('click', restore);
+    pipWin.removeEventListener('keydown', restore);
+  };
 }
 
 // 调整小窗内容区高度。浏览器只允许在小窗内的点击或按键后调整，拖放不算；不允许时返回 false

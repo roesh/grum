@@ -1,26 +1,57 @@
 import { useState, useEffect, useRef } from 'react';
 import { buildTagTree } from '../utils/markdownParser.js';
-import { generateInboxTagList, mergeInboxEntries } from '../utils/aiInbox.js';
-import { getRevMap, mergeMemoLists } from '../utils/memoMerge.js';
+import { generateTagList } from '../utils/aiGuide.js';
+import { getMemoRev, mergeMemoLists, mergeReviews } from '../utils/memoMerge.js';
 import { INITIAL_MEMOS } from '../data/initialMemos.js';
 import {
-  writeMemosToDirectory,
-  readMemosFromDirectory,
-  readAiInbox,
-  writeAiInbox,
-  saveDirectoryHandleToIDB,
-  loadDirectoryHandleFromIDB,
-  loadFolderRevs,
-  saveFolderRevs
-} from '../services/fileSyncService.js';
+  scanFolder,
+  writeFolder,
+  saveDirectoryHandle,
+  loadDirectoryHandle,
+  loadFolderState,
+  saveFolderState
+} from '../services/folderNotes.js';
 
-const INBOX_POLL_MS = 5000;
+const POLL_MS = 5000;
 
-// 未改动过的示例闪念不带入已有数据的文件夹
+// 本地开发用的示例闪念不写入文件夹
 const isDemoMemo = (memo) =>
   INITIAL_MEMOS.some((demo) => demo.id === memo.id && demo.content === memo.content);
 
-// 本地文件夹同步：授权挂载、串行落盘，以及定时回收 AI 收件箱中整理好的闪念
+// 合并文件夹中的改动：没变的笔记沿用应用内版本，缺少的视为已在文件夹中删除
+function mergeFolder(memos, { entries, reviews }, state) {
+  const remote = [];
+  const memoById = new Map(memos.map((m) => [m.id, m]));
+  entries.forEach((entry, id) => {
+    if (entry.changed && !entry.held) remote.push(entry.memo);
+    else if (memoById.has(id)) remote.push(memoById.get(id));
+  });
+  // 笔记文件全部消失时按意外处理，重新写入而不是清空应用
+  const base = entries.size === 0 ? {} : Object.fromEntries(Object.entries(state).map(([id, s]) => [id, s.rev]));
+  return mergeMemoLists({ base, local: memos, remote }).map((m) =>
+    mergeReviews(m, reviews[m.id]?.count, reviews[m.id]?.last)
+  );
+}
+
+function describeChanges(before, after) {
+  const old = new Map(before.map((m) => [m.id, m]));
+  const ids = new Set(after.map((m) => m.id));
+  const added = after.filter((m) => !old.has(m.id));
+  const conflicts = added.filter((m) => m.id.includes('-copy-')).length;
+  const updated = after.filter((m) => old.has(m.id) && getMemoRev(old.get(m.id)) !== getMemoRev(m)).length;
+  const removed = before.filter((m) => !ids.has(m.id)).length;
+  return [
+    updated > 0 && `更新 ${updated} 条`,
+    added.length > conflicts && `新增 ${added.length - conflicts} 条`,
+    removed > 0 && `删除 ${removed} 条`,
+    conflicts > 0 && `${conflicts} 条与你的修改冲突，已另存为待整理`
+  ].filter(Boolean).join('，');
+}
+
+const withFolderLock = (task) =>
+  navigator.locks ? navigator.locks.request('grum-folder', task) : task();
+
+// 本地文件夹同步：授权连接、串行写入，并定时读回在文件夹中直接修改的笔记
 export function useFolderSync({ memosRef, commit, whenLoaded, showToast }) {
   const [dirHandle, setDirHandle] = useState(null);
   const [savedHandlePending, setSavedHandlePending] = useState(null);
@@ -33,37 +64,39 @@ export function useFolderSync({ memosRef, commit, whenLoaded, showToast }) {
 
   // 启动时检查 IndexedDB 中是否存有上次授权过的本地文件夹句柄
   useEffect(() => {
-    loadDirectoryHandleFromIDB().then((handle) => {
+    loadDirectoryHandle().then((handle) => {
       if (handle) setSavedHandlePending(handle);
     });
   }, []);
 
-  const runSync = async (pollOnly) => {
+  const syncFolder = async (pollOnly) => {
     const handle = handleRef.current;
-    if (!handle) return false;
+    const state = await loadFolderState(handle);
+    const scan = await scanFolder(handle, state, memosRef.current);
+    const hasExternal =
+      Object.keys(state).some((id) => !scan.entries.has(id)) ||
+      Array.from(scan.entries.values()).some((e) => e.changed && !e.held);
+    if (pollOnly && !hasExternal) return false;
+
+    const before = memosRef.current;
+    const merged = mergeFolder(before, scan, state);
+    const report = describeChanges(before, merged);
+    if (report) commit(() => merged);
+
+    const snapshot = memosRef.current;
+    const tagList = generateTagList(buildTagTree(snapshot));
+    await saveFolderState(await writeFolder(handle, snapshot, scan, state, tagList));
+    setLastSyncTime(new Date().toLocaleTimeString());
+    if (report) showToast?.(`文件夹有改动：${report}`);
+    return true;
+  };
+
+  const runSync = async (pollOnly) => {
+    if (!handleRef.current) return false;
     try {
-      const entries = await readAiInbox(handle);
-      const merged = mergeInboxEntries(memosRef.current, entries.filter((e) => e.settled));
-      if (pollOnly && merged.consumed.length === 0) return false;
-      if (merged.memos !== memosRef.current) commit(() => merged.memos);
-
-      // 先落盘全量快照，再清理收件箱，中途失败也不会丢内容
-      const snapshot = memosRef.current;
-      await writeMemosToDirectory(handle, snapshot);
-      const tagList = generateInboxTagList(buildTagTree(snapshot));
-      await writeAiInbox(handle, snapshot, entries, merged.consumed, tagList);
-      await saveFolderRevs(getRevMap(snapshot)).catch(() => {});
-      setLastSyncTime(new Date().toLocaleTimeString());
-
-      const report = [
-        merged.organized > 0 && `整理 ${merged.organized} 条`,
-        merged.added > 0 && `新增 ${merged.added} 条`,
-        merged.conflicts > 0 && `${merged.conflicts} 条与你的修改冲突，已另存为待整理`
-      ].filter(Boolean);
-      if (report.length > 0) showToast?.(`AI 收件箱：${report.join('，')}`);
-      return true;
+      return await withFolderLock(() => syncFolder(pollOnly));
     } catch (err) {
-      if (!pollOnly) showToast?.('写入本地文件夹失败，请检查文件授权权限', 'error');
+      if (!pollOnly) showToast?.('读写本地文件夹失败，请检查文件夹权限', 'error');
       return false;
     }
   };
@@ -89,7 +122,7 @@ export function useFolderSync({ memosRef, commit, whenLoaded, showToast }) {
   useEffect(() => {
     if (!dirHandle) return undefined;
     const poll = () => pollRef.current();
-    const timer = setInterval(poll, INBOX_POLL_MS);
+    const timer = setInterval(poll, POLL_MS);
     window.addEventListener('focus', poll);
     return () => {
       clearInterval(timer);
@@ -97,43 +130,25 @@ export function useFolderSync({ memosRef, commit, whenLoaded, showToast }) {
     };
   }, [dirHandle]);
 
+  // 与文件夹合并而不是替换，连接前记下的内容不会丢失
   const attachFolder = async (handle) => {
-    let existing;
-    let base;
-    try {
-      await whenLoaded();
-      base = await loadFolderRevs(handle);
-      existing = await readMemosFromDirectory(handle);
-    } catch (err) {
-      showToast?.('该文件夹中的 bigmouth-memos.json 无法读取，为避免覆盖数据已停止连接', 'error');
+    await whenLoaded();
+    // 先换成该文件夹的同步状态再记住它，避免把旧文件夹的状态套用到新文件夹
+    await saveFolderState(await loadFolderState(handle));
+    await saveDirectoryHandle(handle);
+    commit((list) => list.filter((m) => !isDemoMemo(m)));
+    handleRef.current = handle;
+    if (!(await requestSync())) {
+      handleRef.current = null;
       return;
     }
-    // 与文件夹合并而不是替换，连接前记下的内容不会丢失
-    if (existing) {
-      commit((list) =>
-        mergeMemoLists({
-          base,
-          local: list.filter((m) => existing.some((e) => e.id === m.id) || !isDemoMemo(m)),
-          remote: existing
-        })
-      );
-    }
-    // 先更新版本表再记住文件夹，避免把旧文件夹的版本套用到新文件夹
-    await saveFolderRevs(base).catch(() => {});
-    handleRef.current = handle;
     setDirHandle(handle);
     setSavedHandlePending(null);
     setConnectedFolderName(handle.name);
-    await saveDirectoryHandleToIDB(handle);
-    showToast?.(
-      existing
-        ? `已连接本地文件夹「${handle.name}」，合并后共 ${memosRef.current.length} 条闪念`
-        : `已挂载本地文件夹「${handle.name}」并生成 Markdown 与后台元数据文件`
-    );
-    await requestSync();
+    showToast?.(`已连接本地文件夹「${handle.name}」，共 ${memosRef.current.length} 条闪念`);
   };
 
-  // 选择并挂载本地同步文件夹 (OneDrive / iCloud / Obsidian Vault)
+  // 选择并挂载本地同步文件夹
   const connectLocalFolder = async () => {
     if (typeof window.showDirectoryPicker !== 'function') {
       showToast?.('当前浏览器不支持连接本地文件夹，请使用桌面版 Chrome 或 Edge', 'error');

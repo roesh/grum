@@ -1,8 +1,9 @@
-import { useState, useRef } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { parseDroppedContent } from '../utils/markdownParser.js';
 import {
   PIP_SIZE,
   isPiPSupported,
+  keepPiPMinHeight,
   openNativePiPWindow,
   resizePiPWindow
 } from '../services/pipService.js';
@@ -21,6 +22,14 @@ export function useQuickNote({ onAddMemo, showToast }) {
     setDraft((prev) => ({ ...prev, ...(typeof patch === 'function' ? patch(prev) : patch) }));
   const hasDraft = Boolean(draft.body.trim() || draft.tags.length || draft.attachments.length);
 
+  // 来源、标签、图片各占一行，最小高度随之增加，保证输入区始终够用
+  const extraHeight =
+    (draft.sourceUrl ? 34 : 0) + (draft.tags.length ? 38 : 0) + (draft.attachments.length ? 76 : 0);
+  useEffect(() => {
+    if (!pipWindow || !expanded) return undefined;
+    return keepPiPMinHeight(pipWindow, PIP_SIZE.expanded + extraHeight, () => setExpanded(false));
+  }, [pipWindow, expanded, extraHeight]);
+
   const openWindow = async (startExpanded = hasDraft) => {
     if (!isPiPSupported()) {
       setPanelOpen(true);
@@ -28,7 +37,7 @@ export function useQuickNote({ onAddMemo, showToast }) {
     }
     try {
       const win = await openNativePiPWindow({
-        height: startExpanded ? expandedHeightRef.current : PIP_SIZE.compact,
+        height: startExpanded ? expandedHeightRef.current + extraHeight : PIP_SIZE.compact,
         onClose: () => setPipWindow(null)
       });
       setExpanded(startExpanded);
@@ -49,12 +58,12 @@ export function useQuickNote({ onAddMemo, showToast }) {
 
   const expand = () => {
     if (!pipWindow) return;
-    if (resizePiPWindow(pipWindow, expandedHeightRef.current)) setExpanded(true);
+    if (resizePiPWindow(pipWindow, expandedHeightRef.current + extraHeight)) setExpanded(true);
   };
   const collapse = () => {
     setPanelOpen(false);
     if (!pipWindow || !expanded) return;
-    expandedHeightRef.current = Math.max(PIP_SIZE.expanded, pipWindow.innerHeight);
+    expandedHeightRef.current = Math.max(PIP_SIZE.expanded, pipWindow.innerHeight - extraHeight);
     resizePiPWindow(pipWindow, PIP_SIZE.compact);
     setExpanded(false);
   };

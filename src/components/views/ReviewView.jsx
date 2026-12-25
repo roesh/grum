@@ -74,7 +74,7 @@ export default function ReviewView({
               闪念回顾
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              复习数据自动保存在后台元数据表中，不污染 Markdown 笔记内容。
+              按标签、随机或按时间重温记过的内容。
             </p>
           </div>
 
@@ -152,8 +152,8 @@ export default function ReviewView({
                 }}
                 className={`px-2.5 py-1 rounded-lg text-xs font-medium ${
                   reviewTagFilter === 'PENDING'
-                    ? 'bg-sky-600 text-white'
-                    : 'bg-sky-50 text-sky-800 hover:bg-sky-100'
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
                 }`}
               >
                 待整理 ({memos.filter((m) => m.pending).length})
@@ -217,7 +217,7 @@ export default function ReviewView({
                         const current = reviewDeckMemos[deckIndex % reviewDeckMemos.length];
                         onMarkReviewed(current.id, 'star');
                         setDeckIndex((prev) => (prev + 1) % reviewDeckMemos.length);
-                        showToast?.('已加入星标（后台复习计数 +1）');
+                        showToast?.('已加入星标');
                       }}
                       className="px-3.5 sm:px-4 py-2 rounded-xl text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100"
                     >

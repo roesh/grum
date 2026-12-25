@@ -9,7 +9,7 @@ import {
   PanelLeftClose,
   X
 } from 'lucide-react';
-import BigMouthMascot from './BigMouthMascot.jsx';
+import GrumMascot from './GrumMascot.jsx';
 
 export default function Sidebar({
   memosCount,
@@ -35,12 +35,12 @@ export default function Sidebar({
     <>
       <div className="p-4 border-b border-slate-100 flex items-center justify-between">
         <div className="flex items-center gap-2.5">
-          <BigMouthMascot state="idle" size={34} />
+          <GrumMascot state="idle" size={34} />
           <div>
             <div className="font-bold text-slate-900 text-base leading-tight">
               咕噜记 <span className="text-xs font-semibold text-emerald-700">Grum</span>
             </div>
-            <p className="text-[11px] text-slate-400">轻记录 · 本地与 Obsidian 同步</p>
+            <p className="text-[11px] text-slate-400">轻记录 · 笔记保存在本地</p>
           </div>
         </div>
         {isMobile ? (
@@ -178,7 +178,7 @@ export default function Sidebar({
           }}
           className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-sm font-medium transition-colors ${
             activeTab === 'stream' && pendingOnly
-              ? 'bg-sky-600 text-white shadow-sm'
+              ? 'bg-emerald-600 text-white shadow-sm'
               : 'text-slate-600 hover:bg-slate-100'
           }`}
         >

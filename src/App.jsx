@@ -49,7 +49,6 @@ export default function App() {
     savedHandlePending,
     connectedFolderName,
     lastSyncTime,
-    virtualFilesPreview,
     connectLocalFolder,
     reconnectSavedFolder,
     addMemo,
@@ -63,11 +62,6 @@ export default function App() {
   } = useMemos(showToast);
 
   const quickNote = useQuickNote({ onAddMemo: addMemo, showToast });
-
-  const simulateDragSample = (text, html) => {
-    quickNote.ingest(text, html);
-    if (!quickNote.pipWindow) quickNote.openWindow(true);
-  };
 
   return (
     <div className="h-screen overflow-hidden bg-slate-50 text-slate-800 flex flex-row font-sans selection:bg-emerald-100 selection:text-emerald-900">
@@ -166,7 +160,6 @@ export default function App() {
               onToggleStar={toggleStarMemo}
               onTogglePending={togglePendingMemo}
               onSaveEdit={saveEditMemo}
-              onSimulateDrag={simulateDragSample}
             />
           )}
 
@@ -192,7 +185,6 @@ export default function App() {
               connectedFolderName={connectedFolderName}
               savedHandlePending={savedHandlePending}
               lastSyncTime={lastSyncTime}
-              virtualFilesPreview={virtualFilesPreview}
               onConnectFolder={connectLocalFolder}
               onReconnectSavedFolder={reconnectSavedFolder}
               onImportMemos={importMemosList}

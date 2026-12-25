@@ -16,11 +16,11 @@ import path from 'node:path';
 const ROOT = process.cwd();
 const SRC_DIR = path.join(ROOT, 'src');
 const MAX_EFFECTIVE_LINES = 340;
-const BEAR_EDITOR_MAX_LINES = 700;
+const EDITOR_MAX_LINES = 700;
 const CLONE_WINDOW_SIZE = 8;
 const MAX_REPORTED_ERRORS = 8;
 
-// 严禁在编辑器中死灰复燃的空选区废话占位符（违反 Bear 编辑器零占位符铁律）
+// 严禁在编辑器中死灰复燃的空选区废话占位符（违反编辑器零占位符铁律）
 const BANNED_EDITOR_PLACEHOLDERS = ['加粗文字', '高亮文字', '斜体文字', '删除线文字', '代码文字'];
 
 const errors = [];
@@ -150,13 +150,13 @@ function checkFile(fullPath) {
       }
 
       // 5. 拦截在 markdownParser.js 外私自手写 #标签 提取正则
-      if (fileName !== 'markdownParser.js' && fileName !== 'BearLiveEditor.jsx') {
+      if (fileName !== 'markdownParser.js' && fileName !== 'LiveEditor.jsx') {
         if (/\(\?:\^\|\\s\)#\(\[\^\\s#/.test(codeLine)) {
           addErr(relPath, lineNum, '重复造轮子', '请复用 src/utils/markdownParser.js 的 extractTags / stripTagsFromBody');
         }
       }
 
-      // 6. 拦截 Bear 编辑器空选区占位废话回退
+      // 6. 拦截编辑器空选区占位废话回退
       for (const badWord of BANNED_EDITOR_PLACEHOLDERS) {
         if (codeLine.includes(`'${badWord}'`) || codeLine.includes(`"${badWord}"`)) {
           addErr(relPath, lineNum, '体验退化', `严禁插入 "${badWord}" 占位符，未选中文本点击样式须直接插入成对符号并将光标居中`);
@@ -183,7 +183,7 @@ function checkFile(fullPath) {
 
   // 8. 单文件有效代码行上限检查
   if (ext === '.js' || ext === '.jsx') {
-    const limit = fileName === 'BearLiveEditor.jsx' ? BEAR_EDITOR_MAX_LINES : MAX_EFFECTIVE_LINES;
+    const limit = fileName === 'LiveEditor.jsx' ? EDITOR_MAX_LINES : MAX_EFFECTIVE_LINES;
     if (effectiveLineCount > limit) {
       addErr(relPath, lines.length, '文件超长', `有效代码 ${effectiveLineCount} 行 > ${limit} 行上限，请按子职责合理抽离`);
     }
