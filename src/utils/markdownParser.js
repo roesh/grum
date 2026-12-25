@@ -199,7 +199,7 @@ export function groupMemosByDateForObsidian(memos) {
 // 生成汇总版纯净 Obsidian Thino Markdown（不含任何后台复习次数污染）
 export function generateObsidianDailyNotesMarkdown(memos) {
   const byDate = groupMemosByDateForObsidian(memos);
-  let md = `# 大嘴怪闪念笔记 (Obsidian Thino 格式)\n\n`;
+  let md = `# 咕噜记笔记 (Obsidian Thino 格式)\n\n`;
   Object.keys(byDate)
     .sort((a, b) => b.localeCompare(a))
     .forEach((date) => {

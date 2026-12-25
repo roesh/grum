@@ -30,7 +30,7 @@ export async function openNativePiPWindow({ height = PIP_SIZE.compact, onClose }
     preferInitialWindowPlacement: true
   });
   copyStyles(pipWin.document);
-  pipWin.document.title = '大嘴怪快记';
+  pipWin.document.title = '咕噜记';
   pipWin.document.documentElement.lang = 'zh-CN';
   pipWin.document.body.className = 'bg-white text-slate-800 antialiased overflow-hidden';
   pipWin.addEventListener('pagehide', () => onClose?.(), { once: true });

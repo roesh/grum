@@ -21,6 +21,7 @@ logs/
 /Obsidian-Thino-Memos*.md
 /bigmouth-memos.json
 /bigmouth-backup-*.json
+/grum-backup-*.json
 /DailyNotes/
 /AI-Inbox/
 /.bigmouth-meta.json

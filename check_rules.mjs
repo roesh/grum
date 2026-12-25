@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 大嘴怪闪念 (BigMouth Memo) 极简省 Token 架构门禁与代码质量检查脚本 (check_rules.mjs v1.0)
+ * 咕噜记 (Grum) 极简省 Token 架构门禁与代码质量检查脚本 (check_rules.mjs v1.0)
  * 用法：`node check_rules.mjs`
  * 输出规范：静默通过（仅 1 行 PASS），报错精准单行定位且最多打印前 8 条，极致节省 AI 上下文 Token。
  * 核心检查项：

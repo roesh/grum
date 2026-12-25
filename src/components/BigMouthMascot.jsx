@@ -10,7 +10,7 @@ const customImages = import.meta.glob('../assets/mascot/*.png', {
 const getCustomImage = (state) =>
   customImages[`../assets/mascot/${state}.png`] || customImages['../assets/mascot/idle.png'];
 
-// 大嘴怪 SVG 吉祥物组件（支持待机微笑 idle / 张大嘴等待拖入 hover / 展开编辑 eating 三种状态）
+// 咕噜形象组件（支持待机微笑 idle / 张大嘴等待拖入 hover / 展开编辑 eating 三种状态）
 export default function BigMouthMascot({ state = 'idle', size = 56 }) {
   const isMouthOpen = state === 'hover';
   const isEating = state === 'eating';

@@ -125,7 +125,7 @@ export function generateInboxTagList(tagTree) {
 export const AI_PROMPT =
   '请先阅读当前目录下的 AI-Inbox/AGENTS.md，按其中的规则整理 AI-Inbox/ 里所有 status: pending 的闪念，完成后告诉我处理了哪几条。';
 
-export const AI_GUIDE = `# 大嘴怪闪念 · AI 协作说明
+export const AI_GUIDE = `# 咕噜记 · AI 协作说明
 
 本目录是闪念应用与 AI 之间的收件箱。你可以按自己的偏好修改本文件，应用不会覆盖它。
 

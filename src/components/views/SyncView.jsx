@@ -41,7 +41,7 @@ export default function SyncView({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `bigmouth-backup-${getSimpleDateKey(new Date())}.json`;
+    a.download = `grum-backup-${getSimpleDateKey(new Date())}.json`;
     a.click();
     URL.revokeObjectURL(url);
     showToast?.('已导出包含后台元数据的 JSON 备份');

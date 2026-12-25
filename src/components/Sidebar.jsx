@@ -37,7 +37,9 @@ export default function Sidebar({
         <div className="flex items-center gap-2.5">
           <BigMouthMascot state="idle" size={34} />
           <div>
-            <div className="font-bold text-slate-900 text-base leading-tight">大嘴怪闪念</div>
+            <div className="font-bold text-slate-900 text-base leading-tight">
+              咕噜记 <span className="text-xs font-semibold text-emerald-700">Grum</span>
+            </div>
             <p className="text-[11px] text-slate-400">轻记录 · 本地与 Obsidian 同步</p>
           </div>
         </div>

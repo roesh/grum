@@ -11,7 +11,7 @@ function QuickNoteEditor({ note, allUniqueTags }) {
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-800">
           <BigMouthMascot state="eating" size={22} />
-          大嘴怪快记
+          咕噜记
         </div>
         <button
           type="button"
