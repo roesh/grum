@@ -7,6 +7,7 @@ import {
   buildTagTree,
   getSimpleDateKey
 } from '../utils/markdownParser.js';
+import { toggleTodoAt } from '../utils/markdownEditing.js';
 import { useFolderSync } from './useFolderSync.js';
 import { useLocalStore } from './useLocalStore.js';
 
@@ -146,6 +147,8 @@ export function useMemos(showToast) {
   const toggleStarMemo = (id) => updateMemo(id, (m) => ({ starred: !m.starred }));
   const togglePendingMemo = (id) => updateMemo(id, (m) => ({ pending: !m.pending }));
 
+  const toggleTodo = (id, index) => updateMemo(id, (m) => ({ content: toggleTodoAt(m.content, index) }));
+
   const saveEditMemo = async (id, editingBody, editingTags) => {
     const mergedTags = Array.from(new Set([...editingTags, ...extractTags(editingBody)]));
     const content = combineBodyAndTags(stripTagsFromBody(editingBody), mergedTags);
@@ -195,6 +198,7 @@ export function useMemos(showToast) {
     toggleStarMemo,
     togglePendingMemo,
     saveEditMemo,
+    toggleTodo,
     markReviewed,
     importMemosList
   };

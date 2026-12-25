@@ -22,7 +22,8 @@ export default function StreamView({
   onTogglePin,
   onToggleStar,
   onTogglePending,
-  onSaveEdit
+  onSaveEdit,
+  onToggleTodo
 }) {
   const [mainBody, setMainBody] = useState('');
   const [mainTags, setMainTags] = useState([]);
@@ -228,7 +229,7 @@ export default function StreamView({
                   </div>
                 ) : (
                   <>
-                    <FormattedMarkdown text={memo.content} />
+                    <FormattedMarkdown text={memo.content} onToggleTodo={(i) => onToggleTodo(memo.id, i)} />
 
                     {memo.attachments && memo.attachments.length > 0 && (
                       <div className="mt-2.5 flex items-center gap-2 flex-wrap">

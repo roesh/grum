@@ -1,6 +1,6 @@
 import React from 'react';
 import { parseMarkdownLine, stripTagsFromBody, tokenizeInlineMarkdown } from '../utils/markdownParser.js';
-import { HEADING_CLASSES, INLINE_STYLES } from './editor/editableDom.js';
+import { HEADING_CLASSES, INLINE_STYLES, TODO_DONE_CLASS } from './editor/editableDom.js';
 
 const HEADING_TAGS = { 1: 'h2', 2: 'h3', 3: 'h4' };
 
@@ -12,23 +12,36 @@ function renderInline(line) {
   });
 }
 
-function renderListItem({ kind, num, indent, content }, idx) {
+function renderListItem({ kind, num, indent, content, checked, todoIndex }, idx, onToggleTodo) {
+  const isTodo = kind === 'todo';
   return (
     <li
       key={idx}
       className="flex items-baseline gap-2 leading-relaxed"
       style={{ paddingLeft: `${Math.min(indent.length, 8) * 0.5}em` }}
     >
-      <span className="text-emerald-600 font-semibold tabular-nums shrink-0 select-none">
-        {kind === 'ol' ? `${num}.` : '•'}
-      </span>
-      <span className="min-w-0 flex-1 break-words">{renderInline(content)}</span>
+      {isTodo ? (
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={checked}
+          aria-label={content || '待办'}
+          disabled={!onToggleTodo}
+          onClick={() => onToggleTodo(todoIndex)}
+          className="md-checkbox shrink-0 self-start mt-1"
+        />
+      ) : (
+        <span className="text-emerald-600 font-semibold tabular-nums shrink-0 select-none">
+          {kind === 'ol' ? `${num}.` : '•'}
+        </span>
+      )}
+      <span className={`min-w-0 flex-1 break-words ${isTodo && checked ? TODO_DONE_CLASS : ''}`}>{renderInline(content)}</span>
     </li>
   );
 }
 
-// 卡片展示态的轻量 Markdown 渲染器：与编辑器共用词法与样式，支持标题、列表、引用、分隔线与行内样式
-export default function FormattedMarkdown({ text }) {
+// 卡片展示态的轻量 Markdown 渲染器：与编辑器共用词法与样式，支持标题、列表、待办、引用、分隔线与行内样式
+export default function FormattedMarkdown({ text, onToggleTodo }) {
   const cleanText = stripTagsFromBody(text);
   if (!cleanText) {
     return <p className="text-slate-400 italic text-xs">（仅标签卡片）</p>;
@@ -36,11 +49,13 @@ export default function FormattedMarkdown({ text }) {
 
   // 将连续的列表行、引用行归为一组；空行转为一段间距
   const groups = [];
+  let todoCount = 0;
   cleanText.split('\n').forEach((rawLine) => {
     const line = parseMarkdownLine(rawLine);
-    const isEmptyMarker = line.marker && line.kind !== 'quote' && !line.content.trim();
+    const isEmptyMarker = line.marker && !['quote', 'todo'].includes(line.kind) && !line.content.trim();
     const kind = isEmptyMarker ? 'paragraph' : line.kind;
-    const type = kind === 'ul' || kind === 'ol' ? 'list' : kind;
+    const type = ['ul', 'ol', 'todo'].includes(kind) ? 'list' : kind;
+    if (kind === 'todo') line.todoIndex = todoCount++;
     const item = isEmptyMarker ? { ...line, content: rawLine } : line;
     const prev = groups[groups.length - 1];
     if (prev?.type === type && ['list', 'quote', 'blank'].includes(type)) prev.items.push(item);
@@ -51,7 +66,7 @@ export default function FormattedMarkdown({ text }) {
     const [first] = items;
     if (type === 'blank') return <div key={idx} className="h-1.5" aria-hidden="true" />;
     if (type === 'hr') return <hr key={idx} className="border-0 border-t border-slate-200 my-2" />;
-    if (type === 'list') return <ul key={idx} className="list-none pl-0 space-y-1">{items.map(renderListItem)}</ul>;
+    if (type === 'list') return <ul key={idx} className="list-none pl-0 space-y-1">{items.map((item, i) => renderListItem(item, i, onToggleTodo))}</ul>;
     if (type === 'quote') {
       return (
         <blockquote

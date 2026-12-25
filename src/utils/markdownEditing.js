@@ -1,10 +1,15 @@
+import { parseMarkdownLine } from './markdownParser.js';
+
 // 编辑器文本变换纯函数：输入 (全文, 选区起点, 选区终点)，输出 { value, start, end }
 
-const BLOCK_PREFIX_RE = /^(\s*)(?:>\s?|[-*]\s+|\d+\.\s+|#{1,3}\s+)(.*)$/;
-const EMPTY_PREFIX_RE = /^(\s*)(#{1,3}|>|-|\*|\d+\.)\s$/;
+const BLOCK_PREFIX_RE = /^(\s*)(?:>\s?|[-*]\s+\[[ xX]\](?:\s+|$)|[-*]\s+|\d+\.\s+|#{1,3}\s+)(.*)$/;
+const EMPTY_PREFIX_RE = /^(\s*)(#{1,3}|>|-|\*|\d+\.|[-*]\s\[[ xX]\])\s$/;
+const TODO_PREFIX_RE = /^(\s*)[-*]\s+\[[ xX]\]\s?$/;
+const INSERT_PREFIX = { quote: '> ', ul: '- ', ol: '1. ', todo: '- [ ] ' };
 const BLOCK_RE = {
   quote: /^(\s*)>\s?(.*)$/,
-  ul: /^(\s*)[-*]\s+(.*)$/,
+  ul: /^(?!\s*[-*]\s+\[[ xX]\](?:\s|$))(\s*)[-*]\s+(.*)$/,
+  todo: /^(\s*)[-*]\s+\[[ xX]\](?:\s+|$)(.*)$/,
   ol: /^(\s*)\d+\.\s+(.*)$/
 };
 
@@ -66,11 +71,11 @@ export function toggleWrap(value, start, end, sym) {
   };
 }
 
-// 切换引用 / 无序 / 有序列表，支持多行选区与有序编号接续
+// 切换引用 / 无序 / 有序 / 待办列表，支持多行选区与有序编号接续
 export function toggleBlock(value, start, end, kind) {
   const { blockStart, blockEnd } = getLineBounds(value, start, end);
   if (isMidLineSelection(value, start, end, blockStart)) {
-    return isolateSelection(value, start, end, { quote: '> ', ul: '- ', ol: '1. ' }[kind]);
+    return isolateSelection(value, start, end, INSERT_PREFIX[kind]);
   }
   const blockText = value.slice(blockStart, blockEnd);
   const lines = blockText.split('\n');
@@ -88,7 +93,7 @@ export function toggleBlock(value, start, end, kind) {
       const indent = existing ? existing[1] : /^\s*/.exec(line)[0];
       const rest = existing ? existing[2] : line.slice(indent.length);
       if (kind === 'ol') num += 1;
-      return `${indent}${{ quote: '>', ul: '-', ol: `${num}.` }[kind]} ${rest}`;
+      return `${indent}${kind === 'ol' ? `${num}. ` : INSERT_PREFIX[kind]}${rest}`;
     })
     .join('\n');
 
@@ -106,7 +111,7 @@ export function cycleHeading(value, start, end) {
     return isolateSelection(value, start, end, '# ');
   }
   const tail = value.slice(blockStart);
-  const oldPrefix = /^[^\S\n]*(?:(?:#{1,3}|>|[-*]|\d+\.)[^\S\n]+)?/.exec(tail)[0];
+  const oldPrefix = /^[^\S\n]*(?:(?:#{1,3}|>|[-*][^\S\n]+\[[ xX]\]|[-*]|\d+\.)[^\S\n]+)?/.exec(tail)[0];
   const indent = /^\s*/.exec(oldPrefix)[0];
   const level = (/#+/.exec(oldPrefix) || [''])[0].length;
   const newPrefix = level === 3 ? indent : `${indent}${'#'.repeat(level + 1)} `;
@@ -125,6 +130,8 @@ export function applyEnter(value, start, end) {
   const lineStart = value.lastIndexOf('\n', start - 1) + 1;
   const before = start > 0 ? value.slice(lineStart, start) : '';
   if (EMPTY_PREFIX_RE.test(before)) return replaceRange(value, lineStart, start, '');
+  const todo = /^(\s*[-*])\s+\[[ xX]\]\s+\S/.exec(before);
+  if (todo) return replaceRange(value, start, start, `\n${todo[1]} [ ] `);
   const ul = /^(\s*[-*])\s+\S/.exec(before);
   if (ul) return replaceRange(value, start, start, `\n${ul[1]} `);
   const ol = /^(\s*)(\d+)\.\s+\S/.exec(before);
@@ -136,7 +143,30 @@ export function applyEnter(value, start, end) {
 export function applyBackspace(value, start, end) {
   if (start !== end || start === 0) return null;
   const lineStart = value.lastIndexOf('\n', start - 1) + 1;
+  // 待办的方框是一个整体，一次删除
+  const todo = TODO_PREFIX_RE.exec(value.slice(lineStart, start));
+  if (todo) return replaceRange(value, lineStart + todo[1].length, start, '');
   const isPrefix = EMPTY_PREFIX_RE.test(value.slice(lineStart, start));
   if (isPrefix || value[start - 1] === '\n') return replaceRange(value, start - 1, start, '');
   return null;
+}
+
+// 勾选或取消第 index 个待办（从 0 开始），其余文字不变
+export function toggleTodoAt(value, index) {
+  let seen = -1;
+  return value.split('\n').map((line) => {
+    const { kind, checked } = parseMarkdownLine(line);
+    if (kind !== 'todo') return line;
+    seen += 1;
+    return seen === index ? line.replace(/\[[ xX]\]/, checked ? '[ ]' : '[x]') : line;
+  }).join('\n');
+}
+
+// 行首输入 [] 加空格时展开为待办；不匹配时原样返回
+export function expandTodoShortcut(edit) {
+  const { value, start, end } = edit;
+  if (start !== end) return edit;
+  const lineStart = value.lastIndexOf('\n', start - 1) + 1;
+  const match = /^(\s*)(?:[-*]\s+)?(?:\[\]|【】)\s$/.exec(start > 0 ? value.slice(lineStart, start) : '');
+  return match ? replaceRange(value, lineStart, start, `${match[1]}- [ ] `) : edit;
 }

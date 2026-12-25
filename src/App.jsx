@@ -57,6 +57,7 @@ export default function App() {
     toggleStarMemo,
     togglePendingMemo,
     saveEditMemo,
+    toggleTodo,
     markReviewed,
     importMemosList
   } = useMemos(showToast);
@@ -160,6 +161,7 @@ export default function App() {
               onToggleStar={toggleStarMemo}
               onTogglePending={togglePendingMemo}
               onSaveEdit={saveEditMemo}
+              onToggleTodo={toggleTodo}
             />
           )}
 
@@ -173,6 +175,7 @@ export default function App() {
                 setActiveTab('stream');
               }}
               onMarkReviewed={markReviewed}
+              onToggleTodo={toggleTodo}
               onTogglePending={togglePendingMemo}
               showToast={showToast}
             />

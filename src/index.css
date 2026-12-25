@@ -32,3 +32,44 @@
 .md-live-editor *::selection {
   background: rgba(16, 185, 129, 0.22);
 }
+
+/* 待办方框：编辑区中隐藏 “- [ ]” 文字并在原位画出方框，文字内容保持不变 */
+.md-checkbox,
+.md-todo::before {
+  content: '';
+  box-sizing: border-box;
+  width: 15px;
+  height: 15px;
+  border: 1.5px solid var(--color-slate-400);
+  border-radius: 4px;
+  background: #fff center / 11px no-repeat;
+  cursor: pointer;
+}
+
+.md-checkbox:enabled:hover,
+.md-todo:hover::before {
+  border-color: var(--color-emerald-600);
+}
+
+.md-checkbox[aria-checked='true'],
+.md-todo[data-checked='true']::before {
+  border-color: var(--color-emerald-600);
+  background-color: var(--color-emerald-600);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+}
+
+.md-todo {
+  position: relative;
+  display: inline-block;
+  width: 23px;
+  white-space: pre;
+  color: transparent;
+  cursor: pointer;
+}
+
+.md-todo::before {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+}

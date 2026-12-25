@@ -21,6 +21,7 @@ export const INLINE_STYLES = {
   italic: { tag: 'em', className: 'italic' }
 };
 
+export const TODO_DONE_CLASS = 'text-slate-400 line-through decoration-slate-300';
 const LINE_CLASS = 'leading-relaxed break-words';
 const BLOCK_STYLES = {
   quote: {
@@ -29,6 +30,7 @@ const BLOCK_STYLES = {
   },
   ul: { line: LINE_CLASS, marker: 'text-emerald-500 font-bold' },
   ol: { line: LINE_CLASS, marker: 'text-emerald-600 font-semibold tabular-nums' },
+  todo: { line: LINE_CLASS, marker: 'md-todo' },
   hr: { line: 'text-center text-xs text-slate-300 tracking-widest border-b border-slate-200 my-1 leading-tight' }
 };
 const MUTED_MARKER = 'text-slate-300 font-normal not-italic';
@@ -78,7 +80,13 @@ export function renderMarkdownToDOM(root, value) {
     } else if (BLOCK_STYLES[parsed.kind]) {
       const style = BLOCK_STYLES[parsed.kind];
       lineEl.className = style.line;
-      if (parsed.marker) {
+      if (parsed.kind === 'todo') {
+        if (parsed.indent) lineEl.appendChild(doc.createTextNode(parsed.indent));
+        const box = createEl(doc, 'span', style.marker, parsed.marker);
+        box.dataset.checked = String(parsed.checked);
+        lineEl.appendChild(box);
+        if (parsed.checked) lineEl.className += ` ${TODO_DONE_CLASS}`;
+      } else if (parsed.marker) {
         lineEl.appendChild(createEl(doc, 'span', style.marker, parsed.indent + parsed.marker));
       }
     }

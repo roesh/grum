@@ -5,8 +5,10 @@ import {
   applyBackspace,
   applyEnter,
   cycleHeading,
+  expandTodoShortcut,
   replaceRange,
   toggleBlock,
+  toggleTodoAt,
   toggleWrap
 } from '../utils/markdownEditing.js';
 import { readEditableState, renderMarkdownToDOM, restoreSelection } from './editor/editableDom.js';
@@ -126,7 +128,7 @@ export default function LiveEditor({
     const { text, selection } = readEditableState(el);
     const caret = selection || { start: text.length, end: text.length };
     setSelectionKey('');
-    applyEdit({ value: text, ...caret }, { focus: el.ownerDocument.activeElement === el });
+    applyEdit(expandTodoShortcut({ value: text, ...caret }), { focus: el.ownerDocument.activeElement === el });
   };
 
   const getSelection = () => {
@@ -147,6 +149,17 @@ export default function LiveEditor({
     if (kind !== 'heading') closeToolbar();
     const edit = kind === 'heading' ? cycleHeading(bodyValue, start, end) : toggleBlock(bodyValue, start, end, kind);
     applyEdit(edit, { detectTags: false });
+  };
+
+  // 点击待办方框直接勾选，不移动光标
+  const handleTodoClick = (e) => {
+    const box = e.target.closest?.('.md-todo');
+    if (!box) return;
+    e.preventDefault();
+    const el = editableRef.current;
+    const index = Array.from(el.querySelectorAll('.md-todo')).indexOf(box);
+    const focus = el.ownerDocument.activeElement === el;
+    applyEdit({ value: toggleTodoAt(bodyValue, index), ...getSelection() }, { focus, detectTags: false });
   };
 
   const checkSelection = useCallback(() => {
@@ -333,6 +346,7 @@ export default function LiveEditor({
             syncFromDOM();
           }}
           onKeyDown={handleKeyDown}
+          onMouseDown={handleTodoClick}
           onPaste={handlePaste}
           className={`md-live-editor w-full p-1 text-sm leading-relaxed text-slate-800 overflow-y-auto ${
             fill ? 'absolute inset-0' : 'relative'

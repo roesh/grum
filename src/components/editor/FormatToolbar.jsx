@@ -8,6 +8,7 @@ import {
   Italic,
   List,
   ListOrdered,
+  ListTodo,
   Quote,
   Strikethrough
 } from 'lucide-react';
@@ -21,7 +22,8 @@ const BUTTONS = [
   { key: 'heading', title: '标题（点击切换一级、二级、三级）', icon: Heading, divider: true },
   { key: 'quote', title: '引用 (> )', icon: Quote },
   { key: 'ul', title: '无序列表 (- )', icon: List },
-  { key: 'ol', title: '有序列表 (1. )', icon: ListOrdered }
+  { key: 'ol', title: '有序列表 (1. )', icon: ListOrdered },
+  { key: 'todo', title: '待办列表 ([] 加空格)', icon: ListTodo }
 ];
 const MARGIN = 12;
 const MIN_SPACE_ABOVE = 58;
@@ -100,7 +102,7 @@ export default function FormatToolbar({ mode, inline, editableRef, aaBtnRef, too
             title={title}
             aria-label={title}
             onClick={() => (wrap ? onWrap(wrap) : onBlock(key))}
-            className={`w-7 h-7 shrink-0 rounded-lg flex items-center justify-center hover:bg-slate-100 ${tone}`}
+            className={`w-6.5 h-7 shrink-0 rounded-lg flex items-center justify-center hover:bg-slate-100 ${tone}`}
           >
             <Icon className="w-3.5 h-3.5" />
           </button>

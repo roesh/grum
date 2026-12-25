@@ -86,6 +86,10 @@ export function parseMarkdownLine(line) {
     const level = heading[2].trim().length;
     return { kind: 'heading', level, indent: heading[1], marker: heading[2], content: heading[3] };
   }
+  const todo = /^(\s*)([-*]\s+\[([ xX])\](?:\s+|$))(.*)$/.exec(line);
+  if (todo) {
+    return { kind: 'todo', checked: todo[3] !== ' ', indent: todo[1], marker: todo[2], content: todo[4] };
+  }
   const ul = /^(\s*)([-*]\s+)(.*)$/.exec(line);
   if (ul) return { kind: 'ul', indent: ul[1], marker: ul[2], content: ul[3] };
   const ol = /^(\s*)((\d+)\.\s+)(.*)$/.exec(line);

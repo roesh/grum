@@ -11,6 +11,7 @@ export default function ReviewView({
   onSelectTagFilter,
   onMarkReviewed,
   onTogglePending,
+  onToggleTodo,
   showToast
 }) {
   const [reviewMode, setReviewMode] = useState('deck'); // 'deck' | 'random' | 'time'
@@ -195,6 +196,9 @@ export default function ReviewView({
                   </div>
                   <FormattedMarkdown
                     text={reviewDeckMemos[deckIndex % reviewDeckMemos.length].content}
+                    onToggleTodo={(i) =>
+                      onToggleTodo(reviewDeckMemos[deckIndex % reviewDeckMemos.length].id, i)
+                    }
                   />
                   {renderBottomTagBar(reviewDeckMemos[deckIndex % reviewDeckMemos.length].content)}
                 </div>
@@ -261,7 +265,7 @@ export default function ReviewView({
                     {formatTime(m.createdAt)}
                     <PendingToggle pending={m.pending} onToggle={() => onTogglePending(m.id)} />
                   </div>
-                  <FormattedMarkdown text={m.content} />
+                  <FormattedMarkdown text={m.content} onToggleTodo={(i) => onToggleTodo(m.id, i)} />
                   {renderBottomTagBar(m.content)}
                 </div>
               ))}
@@ -291,7 +295,7 @@ export default function ReviewView({
                       <PendingToggle pending={m.pending} onToggle={() => onTogglePending(m.id)} />
                     </span>
                   </div>
-                  <FormattedMarkdown text={m.content} />
+                  <FormattedMarkdown text={m.content} onToggleTodo={(i) => onToggleTodo(m.id, i)} />
                   {renderBottomTagBar(m.content)}
                 </div>
               );
