@@ -20,6 +20,9 @@ export function getMemoRev(memo) {
   return revCache.get(memo);
 }
 
+// 版本号中的正文与属性部分，不含复习记录
+export const getContentRev = (rev) => rev.split('.').slice(0, 2).join('.');
+
 export function getRevMap(memos) {
   return Object.fromEntries(memos.map((m) => [m.id, getMemoRev(m)]));
 }

@@ -1,10 +1,9 @@
 import { getAttachmentFile, getNotePath, getReviewData, hashText, noteToMemo, parseNote, serializeNote } from '../utils/noteFile.js';
 import { AI_GUIDE } from '../utils/aiGuide.js';
-import { getMemoRev } from '../utils/memoMerge.js';
+import { getContentRev, getMemoRev } from '../utils/memoMerge.js';
 import { FOLDER_STATE_STORE, readStoredRecords, readStoredValue, updateStoredRecords, updateStoredValue } from './browserStore.js';
 
 const HANDLE_KEY = 'savedDirectoryHandle';
-const INTERVAL_KEY = 'syncInterval';
 const NOTES_DIR = 'memos';
 const ATTACHMENTS_DIR = 'attachments';
 const APP_DIR = '.grum';
@@ -22,12 +21,13 @@ export async function loadDirectoryHandle() {
   return readStoredValue(HANDLE_KEY).catch(() => null);
 }
 
-export async function saveSyncInterval(minutes) {
-  await updateStoredValue(INTERVAL_KEY, () => minutes).catch(() => {});
+// 同步设置：syncInterval 为间隔分钟数，syncLimits 为需要确认的改动上限，lastEditAt 为最近一次修改的时间
+export async function saveSyncSetting(key, value) {
+  await updateStoredValue(key, () => value).catch(() => {});
 }
 
-export async function loadSyncInterval() {
-  return readStoredValue(INTERVAL_KEY).catch(() => null);
+export async function loadSyncSetting(key) {
+  return readStoredValue(key).catch(() => null);
 }
 
 // --- 上次同步时每条笔记的状态 { [id]: { path, mtime, hash, rev, files } }，用于判断哪一方有改动 ---
@@ -92,8 +92,8 @@ async function loadAttachments(dirHandle, images, known) {
 }
 
 // --- 扫描文件夹：未改动的笔记只比较修改时间，不重复读取。
-// entries 按编号索引；held 表示文件刚改过或内容为空，本轮不读也不写 ---
-export async function scanFolder(dirHandle, state, memos) {
+// entries 按编号索引；readAll 时读出全部内容；held 表示文件刚改过或内容为空，本轮不读也不写 ---
+export async function scanFolder(dirHandle, state, memos, { readAll = false } = {}) {
   const notesDir = await orNull(dirHandle.getDirectoryHandle(NOTES_DIR));
   const idByPath = new Map(Object.entries(state).map(([id, s]) => [s.path, id]));
   const files = notesDir ? await listNotes(notesDir) : [];
@@ -106,13 +106,13 @@ export async function scanFolder(dirHandle, state, memos) {
   for (const { path, name, dir, file } of files) {
     const knownId = idByPath.get(path);
     const entry = { path, name, dir, mtime: file.lastModified, changed: false, held: false };
-    if (knownId && state[knownId].mtime === file.lastModified) {
+    if (!readAll && knownId && state[knownId].mtime === file.lastModified) {
       entries.set(knownId, entry);
       continue;
     }
     const text = await file.text();
     entry.hash = hashText(text);
-    if (knownId && state[knownId].hash === entry.hash) {
+    if (!readAll && knownId && state[knownId].hash === entry.hash) {
       entries.set(knownId, entry);
       continue;
     }
@@ -143,8 +143,6 @@ export async function scanFolder(dirHandle, state, memos) {
   return { entries, reviews };
 }
 
-const noteRev = (rev) => rev.split('.').slice(0, 2).join('.');
-
 async function isUntouched({ dir, name, mtime }) {
   const handle = await orNull(dir.getFileHandle(name));
   return Boolean(handle) && (await handle.getFile()).lastModified === mtime;
@@ -154,7 +152,8 @@ async function writeNote(dirHandle, notesDir, memo, entry, previous, isTaken) {
   const files = (memo.attachments || []).filter((a) => a.file || a.url?.startsWith('data:'));
   for (const att of files) {
     const name = getAttachmentFile(att);
-    if (previous?.files?.includes(name)) continue;
+    // 笔记文件已不在时图片可能也一起没了，需要重新检查
+    if (entry && previous?.files?.includes(name)) continue;
     const dir = await dirHandle.getDirectoryHandle(ATTACHMENTS_DIR, { create: true });
     if (att.file && (await orNull(dir.getFileHandle(name)))) continue;
     await writeFile(dir, name, await (await fetch(att.url)).blob());
@@ -185,7 +184,7 @@ export async function writeFolder(dirHandle, memos, { entries, reviews }, state,
     const entry = entries.get(memo.id);
     const previous = state[memo.id];
     const synced = entry?.changed ? entry.hasId && getMemoRev(entry.memo) : previous?.rev;
-    if (entry && !entry.held && synced && noteRev(synced) === noteRev(getMemoRev(memo))) {
+    if (entry && !entry.held && synced && getContentRev(synced) === getContentRev(getMemoRev(memo))) {
       const files = (memo.attachments || []).map(getAttachmentFile);
       const hash = entry.hash || previous.hash;
       next[memo.id] = { path: entry.path, mtime: entry.mtime, hash, rev: getMemoRev(memo), files };

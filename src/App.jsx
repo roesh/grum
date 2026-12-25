@@ -18,6 +18,7 @@ import FloatingWidget from './components/FloatingWidget.jsx';
 import StreamView from './components/views/StreamView.jsx';
 import ReviewView from './components/views/ReviewView.jsx';
 import TodoView from './components/views/TodoView.jsx';
+import SyncReviewDialog from './components/SyncReviewDialog.jsx';
 import SyncView from './components/views/SyncView.jsx';
 
 export default function App() {
@@ -56,6 +57,12 @@ export default function App() {
     isSyncing,
     syncInterval,
     setSyncInterval,
+    syncLimits,
+    setSyncLimits,
+    syncReview,
+    isPaused,
+    resolveReview,
+    pauseReview,
     syncNow,
     connectLocalFolder,
     reconnectSavedFolder,
@@ -105,6 +112,15 @@ export default function App() {
             </button>
           )}
         </div>
+      )}
+
+      {syncReview && (
+        <SyncReviewDialog
+          review={syncReview}
+          folderName={connectedFolderName || savedHandlePending?.name || '所选文件夹'}
+          onResolve={resolveReview}
+          onPause={pauseReview}
+        />
       )}
 
       {/* 左侧信息栏（桌面可折叠 + 移动端滑出抽屉） */}
@@ -224,6 +240,9 @@ export default function App() {
               syncSettings={{
                 interval: syncInterval,
                 onIntervalChange: setSyncInterval,
+                limits: syncLimits,
+                onLimitsChange: setSyncLimits,
+                isPaused,
                 hasUnsynced,
                 isSyncing,
                 lastSyncTime,

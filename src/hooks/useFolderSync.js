@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { buildTagTree } from '../utils/markdownParser.js';
 import { generateTagList } from '../utils/aiGuide.js';
-import { getMemoRev, mergeMemoLists, mergeReviews } from '../utils/memoMerge.js';
+import { DEFAULT_LIMITS, compareSides, describeChanges, mergeFolder, pickSide, reviewSync } from '../utils/syncPlan.js';
 import { INITIAL_MEMOS } from '../data/initialMemos.js';
 import {
   scanFolder,
@@ -10,8 +10,8 @@ import {
   loadDirectoryHandle,
   loadFolderState,
   saveFolderState,
-  loadSyncInterval,
-  saveSyncInterval
+  loadSyncSetting,
+  saveSyncSetting
 } from '../services/folderNotes.js';
 
 const DEFAULT_INTERVAL = 5; // 分钟，0 表示仅手动
@@ -19,36 +19,6 @@ const DEFAULT_INTERVAL = 5; // 分钟，0 表示仅手动
 // 本地开发用的示例闪念不写入文件夹
 const isDemoMemo = (memo) =>
   INITIAL_MEMOS.some((demo) => demo.id === memo.id && demo.content === memo.content);
-
-// 合并文件夹中的改动：没变的笔记沿用应用内版本，缺少的视为已在文件夹中删除
-function mergeFolder(memos, { entries, reviews }, state) {
-  const remote = [];
-  const memoById = new Map(memos.map((m) => [m.id, m]));
-  entries.forEach((entry, id) => {
-    if (entry.changed && !entry.held) remote.push(entry.memo);
-    else if (memoById.has(id)) remote.push(memoById.get(id));
-  });
-  // 笔记文件全部消失时按意外处理，重新写入而不是清空应用
-  const base = entries.size === 0 ? {} : Object.fromEntries(Object.entries(state).map(([id, s]) => [id, s.rev]));
-  return mergeMemoLists({ base, local: memos, remote }).map((m) =>
-    mergeReviews(m, reviews[m.id]?.count, reviews[m.id]?.last)
-  );
-}
-
-function describeChanges(before, after) {
-  const old = new Map(before.map((m) => [m.id, m]));
-  const ids = new Set(after.map((m) => m.id));
-  const added = after.filter((m) => !old.has(m.id));
-  const conflicts = added.filter((m) => m.id.includes('-copy-')).length;
-  const updated = after.filter((m) => old.has(m.id) && getMemoRev(old.get(m.id)) !== getMemoRev(m)).length;
-  const removed = before.filter((m) => !ids.has(m.id)).length;
-  return [
-    updated > 0 && `更新 ${updated} 条`,
-    added.length > conflicts && `新增 ${added.length - conflicts} 条`,
-    removed > 0 && `删除 ${removed} 条`,
-    conflicts > 0 && `${conflicts} 条与你的修改冲突，已另存为待整理`
-  ].filter(Boolean).join('，');
-}
 
 const withFolderLock = (task) =>
   navigator.locks ? navigator.locks.request('grum-folder', task) : task();
@@ -62,9 +32,13 @@ export function useFolderSync({ memosRef, commit, whenLoaded, showToast }) {
   const [lastSyncTime, setLastSyncTime] = useState(null);
 
   const [syncInterval, setIntervalState] = useState(DEFAULT_INTERVAL);
+  const [syncLimits, setLimitsState] = useState(DEFAULT_LIMITS);
+  const [syncReview, setSyncReview] = useState(null); // 改动过多、等待用户确认的摘要
   const [hasUnsynced, setHasUnsynced] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
 
+  const limitsRef = useRef(DEFAULT_LIMITS);
+  const pausedRef = useRef(false); // 等待确认期间，自动同步不再访问文件夹
   const dirtyRef = useRef(false);
   const lastCheckRef = useRef(0);
   const handleRef = useRef(null);
@@ -76,50 +50,78 @@ export function useFolderSync({ memosRef, commit, whenLoaded, showToast }) {
     loadDirectoryHandle().then((handle) => {
       if (handle) setSavedHandlePending(handle);
     });
-    loadSyncInterval().then((minutes) => {
+    loadSyncSetting('syncInterval').then((minutes) => {
       if (minutes !== null) setIntervalState(minutes);
+    });
+    loadSyncSetting('syncLimits').then((limits) => {
+      if (limits) applyLimits(limits);
     });
   }, []);
 
+  const applyLimits = (limits) => {
+    limitsRef.current = limits;
+    setLimitsState(limits);
+  };
   const setDirty = (isDirty) => {
     dirtyRef.current = isDirty;
     setHasUnsynced(isDirty);
   };
+  // 记下最近一次修改的时间，需要用户选择以哪边为准时用来比较新旧
   const markDirty = () => {
+    saveSyncSetting('lastEditAt', Date.now());
     if (handleRef.current) setDirty(true);
   };
 
-  const syncFolder = async (canSkip) => {
+  // side 为用户确认后选择的一边（'app' 或 'folder'）；未指定时照常合并，改动过多则返回 false 等待确认
+  const syncFolder = async (canSkip, side) => {
     const handle = handleRef.current;
     const state = await loadFolderState(handle);
-    const scan = await scanFolder(handle, state, memosRef.current);
+    const scan = await scanFolder(handle, state, memosRef.current, { readAll: side === 'folder' });
     const hasExternal =
       Object.keys(state).some((id) => !scan.entries.has(id)) ||
       Array.from(scan.entries.values()).some((e) => e.changed && !e.held);
-    if (canSkip && !hasExternal) return;
+    if (canSkip && !hasExternal) return true;
 
     const before = memosRef.current;
-    const merged = mergeFolder(before, scan, state);
+    // 确认期间文件夹被清空时，不允许以它为准
+    const isSideValid = side === 'app' || (side === 'folder' && scan.entries.size > 0);
+    const merged = isSideValid ? pickSide(side, before, scan, state) : mergeFolder(before, scan, state);
+    const review = isSideValid ? null : reviewSync(before, merged, scan, state, limitsRef.current);
+    pausedRef.current = Boolean(review);
+    if (review) {
+      const external = new Set(Array.from(scan.entries).filter(([, e]) => e.changed).map(([id]) => id));
+      const full = await scanFolder(handle, state, before, { readAll: true });
+      setSyncReview({ ...review, ...compareSides(before, full, state, external, await loadSyncSetting('lastEditAt')) });
+      return false;
+    }
+    setSyncReview(null);
+
     const report = describeChanges(before, merged);
     if (report) commit(() => merged);
 
     const snapshot = memosRef.current;
     const tagList = generateTagList(buildTagTree(snapshot));
     await saveFolderState(await writeFolder(handle, snapshot, scan, state, tagList));
-    if (report) showToast?.(`文件夹有改动：${report}`);
+    if (report) showToast?.(side ? `已按你的选择同步：${report}` : `文件夹有改动：${report}`);
+    return true;
   };
 
-  const runSync = async () => {
+  // 返回 'done'、'paused'（等待确认）或 false（失败）
+  const runSync = async (side) => {
     if (!handleRef.current) return false;
     const wasDirty = dirtyRef.current;
     const isFirst = lastCheckRef.current === 0;
     setDirty(false);
     setIsSyncing(true);
     try {
-      await withFolderLock(() => syncFolder(!wasDirty && !isFirst));
+      const isDone = await withFolderLock(() => syncFolder(!wasDirty && !isFirst && !side && !pausedRef.current, side));
+      if (!isDone) {
+        if (wasDirty) setDirty(true);
+        return 'paused';
+      }
       lastCheckRef.current = Date.now();
       setLastSyncTime(new Date().toLocaleTimeString());
-      return true;
+      return 'done';
     } catch (err) {
       if (wasDirty) setDirty(true);
       showToast?.('读写本地文件夹失败，请检查文件夹权限', 'error');
@@ -130,12 +132,12 @@ export function useFolderSync({ memosRef, commit, whenLoaded, showToast }) {
   };
 
   // 同步严格串行；已在排队的任务执行时会读取最新列表，无需重复排队
-  const requestSync = () => {
+  const requestSync = (side) => {
     if (!handleRef.current) return Promise.resolve(false);
-    if (queuedRef.current) return queuedRef.current;
+    if (queuedRef.current && !side) return queuedRef.current;
     const task = queueRef.current.then(() => {
       queuedRef.current = null;
-      return runSync();
+      return runSync(side);
     });
     queuedRef.current = task;
     queueRef.current = task;
@@ -148,10 +150,12 @@ export function useFolderSync({ memosRef, commit, whenLoaded, showToast }) {
     if (!dirHandle || syncInterval === 0) return undefined;
     const intervalMs = syncInterval * 60000;
     const onTick = () => {
+      if (pausedRef.current) return;
       if (!document.hidden || dirtyRef.current) syncRef.current();
     };
     // 离开页面时写入尚未同步的改动；回来时若已超过间隔则检查一次
     const onVisibility = () => {
+      if (pausedRef.current) return;
       const isDue = Date.now() - lastCheckRef.current >= intervalMs;
       if (document.hidden ? dirtyRef.current : isDue) syncRef.current();
     };
@@ -165,10 +169,20 @@ export function useFolderSync({ memosRef, commit, whenLoaded, showToast }) {
 
   const setSyncInterval = (minutes) => {
     setIntervalState(minutes);
-    saveSyncInterval(minutes);
+    saveSyncSetting('syncInterval', minutes);
   };
+  const setSyncLimits = (limits) => {
+    applyLimits(limits);
+    saveSyncSetting('syncLimits', limits);
+  };
+  const resolveReview = (side) => {
+    setSyncReview(null);
+    return requestSync(side);
+  };
+  // 关闭确认框但保持暂停，点“立即同步”会重新检查
+  const pauseReview = () => setSyncReview(null);
   const syncNow = async () => {
-    if (await requestSync()) showToast?.('已与文件夹同步');
+    if ((await requestSync()) === 'done') showToast?.('已与文件夹同步');
   };
 
   // 与文件夹合并而不是替换，连接前记下的内容不会丢失
@@ -180,13 +194,16 @@ export function useFolderSync({ memosRef, commit, whenLoaded, showToast }) {
     commit((list) => list.filter((m) => !isDemoMemo(m)));
     handleRef.current = handle;
     lastCheckRef.current = 0;
-    if (!(await requestSync())) {
+    pausedRef.current = false;
+    const result = await requestSync();
+    if (!result) {
       handleRef.current = null;
       return;
     }
     setDirHandle(handle);
     setSavedHandlePending(null);
     setConnectedFolderName(handle.name);
+    if (result === 'paused') return;
     showToast?.(`已连接本地文件夹「${handle.name}」，共 ${memosRef.current.length} 条闪念`);
   };
 
@@ -224,6 +241,12 @@ export function useFolderSync({ memosRef, commit, whenLoaded, showToast }) {
     isSyncing,
     syncInterval,
     setSyncInterval,
+    syncLimits,
+    setSyncLimits,
+    syncReview,
+    isPaused: pausedRef.current,
+    resolveReview,
+    pauseReview,
     syncNow,
     connectLocalFolder,
     reconnectSavedFolder
